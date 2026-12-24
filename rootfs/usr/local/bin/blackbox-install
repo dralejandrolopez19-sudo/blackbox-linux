@@ -80,7 +80,7 @@ pacstrap -K /mnt "${pk[@]}"
 genfstab -U /mnt >> /mnt/etc/fstab
 
 say "Configurando"
-run() { arch-chroot /mnt "$@"; }
+run() { env -u SUDO_USER arch-chroot /mnt "$@"; }
 ln -sf "/usr/share/zoneinfo/$BLACKBOX_TZ" /mnt/etc/localtime
 sed -Ei "s/^#($BLACKBOX_LOCALE\.UTF-8 .*|en_US\.UTF-8 .*)/\1/" /mnt/etc/locale.gen
 run locale-gen

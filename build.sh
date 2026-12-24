@@ -78,7 +78,7 @@ file_permissions+=(
 )
 C
 # Menú de arranque: cuatro modos
-kopt="archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% copytoram=n quiet $(sed 's/ audit=1//' packages/cmdline)"
+kopt="archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% copytoram=n quiet $(sed 's/ audit=1 / /' packages/cmdline)"
 rm -f "$p"/efiboot/loader/entries/*; cp live/splash.png "$p/syslinux/splash.png"
 printf 'timeout 15\ndefault 1-*\neditor no\n' > "$p/efiboot/loader/loader.conf"
 sed -i 's/Arch Linux/Blackbox Linux/; s/^SERIAL.*//' "$p/syslinux/archiso_head.cfg"

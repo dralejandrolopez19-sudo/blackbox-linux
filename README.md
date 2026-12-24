@@ -131,3 +131,8 @@ Autorizar un USB nuevo: `sudo usbguard list-devices --blocked` y luego
 ## Generar la ISO
 
 `sudo ./build.sh` en Arch, o en cualquier Linux con Docker. Queda en `out/`.
+
+## Licencia
+
+Código abierto bajo GPL-3.0 (ver `LICENSE`). Cada programa incluido conserva su propia licencia.
+Basada en Arch Linux; proyecto independiente, sin relación con Arch Linux.

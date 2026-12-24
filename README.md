@@ -101,6 +101,7 @@ USB nuevo está bloqueado hasta que lo autorices (ver Protecciones).
 
 `Super+Shift+Supr` apaga el equipo al instante, sin preguntar y **sin guardar**. En modo Sin
 rastro la sesión desaparece; con persistencia o instalado, el disco queda cerrado y cifrado.
+Con la pantalla bloqueada el atajo no llega: mantén pulsado el botón de encendido.
 
 ## Modo Tor
 

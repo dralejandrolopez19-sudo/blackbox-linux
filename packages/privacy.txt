@@ -1,7 +1,6 @@
 tor
 torsocks
 nyx
-i2pd
 torbrowser-launcher
 onionshare
 signal-desktop

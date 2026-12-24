@@ -113,9 +113,7 @@ def paquete(f, *verbos):
 
 def abrir_web(f):
     for o in f.orig:
-        if re.fullmatch(r"(https?://)?([\w-]+\.)+([a-zA-Z]{2,}|i2p)(:\d+)?([/?#]\S*)?", o) and not os.path.exists(o):
-            if re.search(r"\.i2p(/|$)", o):
-                return ["blackbox-i2p", "navegar", o if "://" in o else "http://" + o]
+        if re.fullmatch(r"(https?://)?([\w-]+\.)+[a-zA-Z]{2,}(:\d+)?([/?#]\S*)?", o) and not os.path.exists(o):
             return ["firefox", o if "://" in o else "https://" + o]
     return None
 
@@ -279,17 +277,12 @@ REGLAS = [
      "Instalar Blackbox BORRA el disco entero. Si estás seguro, escribe tú la orden", ""),
     ([r"\b(formatea|formatear|borra|borrar|limpia)\b", r"\b(disco|usb|memoria|todo|particion)\b"], None, MOSTRAR,
      "No borro discos ni todo de golpe: es demasiado fácil perder datos", ""),
-    # Tor e I2P
+    # Tor
     ([r"\btor\b", APAGAR], ["blackbox-tor", "off"], CAMBIA, "Apagar Tor: saldrás a internet con tu conexión normal", "apaga tor"),
     ([r"\btor\b", r"\b(estado|activo|encendido|funciona|esta|estoy)\b"], ["blackbox-tor", "status"], VER, "Ver si Tor está encendido", "está activo tor"),
     ([r"\b(navegador|browser)\b", r"\btor\b"], ["torbrowser-launcher"], VER, "Abrir Tor Browser", "abre el navegador tor"),
     ([r"\btor\b", ENCENDER], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", "activa tor"),
     ([r"\banonim[oa]\b", r"\b(navega|navegar|modo|ponme|conexion)\b"], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", ""),
-    ([r"\.i2p\b"], abrir_web, VER, "Abrir un sitio de I2P", ""),
-    ([r"\bi2p\b", APAGAR], ["blackbox-i2p", "off"], CAMBIA, "Apagar I2P", "apaga i2p"),
-    ([r"\bi2p\b", r"\b(estado|activo|encendido|funciona|esta)\b"], ["blackbox-i2p", "estado"], VER, "Ver si I2P está conectado", ""),
-    ([r"\bi2p\b", ABRIR], ["blackbox-i2p", "navegar"], VER, "Abrir el navegador de I2P", "navega por i2p"),
-    ([r"\bi2p\b", ENCENDER], ["blackbox-i2p", "on"], CAMBIA, "Encender I2P", "activa i2p"),
     # Seguridad
     ([r"\b(actualiza|actualizar|descarga)\b", r"\b(antivirus|virus|firmas)\b"], ["blackbox-antivirus", "actualizar"], CAMBIA, "Descargar las firmas de virus", "actualiza el antivirus"),
     ([r"\b(antivirus|virus|vigilancia)\b", APAGAR], ["blackbox-antivirus", "vigilar", "off"], CAMBIA, "Apagar la vigilancia en tiempo real", ""),
@@ -406,7 +399,7 @@ def main(args):
         print("No he hecho nada.")
         return 1
     try:
-        if orden[0] in VENTANA or orden[:2] == ["blackbox-i2p", "navegar"]:
+        if orden[0] in VENTANA:
             subprocess.Popen(orden, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
             return 0

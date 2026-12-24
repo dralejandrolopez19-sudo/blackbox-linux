@@ -10,7 +10,14 @@ fi
 [[ $EUID -eq 0 ]] || { echo "Ejecuta con sudo."; exit 1; }
 command -v mkarchiso >/dev/null || pacman -Syu --noconfirm --needed archiso
 
-work=$(mktemp -d /var/tmp/blackbox.XXXX); trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d /var/tmp/blackbox.XXXX); trap limpiar EXIT; trap 'exit 130' INT TERM
+# Si se interrumpe, /dev y /proc del equipo siguen montados dentro de $work:
+# se desmontan antes de borrar, y --one-file-system impide tocarlos si algo falla
+limpiar() {
+  local m
+  findmnt -rno TARGET | { grep -F "$work/" || true; } | sort -r | while IFS= read -r m; do umount -l "$m" || true; done
+  rm -rf --one-file-system "$work"
+}
 p=$work/profile; a=$p/airootfs
 cp -r /usr/share/archiso/configs/releng "$p"
 
@@ -73,7 +80,6 @@ file_permissions+=(
   ["/usr/local/bin/element-desktop"]="0:0:755"
   ["/usr/local/bin/blackbox-antivirus"]="0:0:755"
   ["/usr/local/bin/blackbox-tor"]="0:0:755"
-  ["/usr/local/bin/blackbox-i2p"]="0:0:755"
   ["/usr/local/bin/di"]="0:0:755"
   ["/usr/local/bin/blackbox-persist"]="0:0:755"
   ["/etc/skel/.config/polybar/launch.sh"]="0:0:755"

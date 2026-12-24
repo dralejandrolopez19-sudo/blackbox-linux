@@ -9,7 +9,6 @@ if [[ $cmd == status ]]; then active && echo TOR || echo DIRECTO; exit; fi
 [[ $EUID -eq 0 ]] || exec pkexec "$(readlink -f "$0")" "$cmd"
 drop=/run/systemd/resolved.conf.d/zz-blackbox-tor.conf
 if [[ $cmd == on ]]; then
-  systemctl stop i2pd 2>/dev/null || true     # I2P no pasa por Tor
   nft -f /usr/share/blackbox/sys/tor.nft      # primero se corta la red, luego arranca Tor
   touch /run/blackbox-tor
   mkdir -p "${drop%/*}"

@@ -73,20 +73,6 @@ ya conocidos: no abras archivos en los que no confías.
 sale: si Tor se cae, no hay red. UDP e IPv6 se bloquean, así que las llamadas no funcionan.
 En un sistema instalado, `sudo touch /etc/blackbox-tor-siempre` lo activa en cada arranque.
 
-## I2P
-
-Red anónima aparte, para sitios que terminan en `.i2p`.
-
-```
-blackbox-i2p on         # la primera vez tarda entre 5 y 10 minutos en conectar
-blackbox-i2p navegar    # Firefox aparte, que solo sale por I2P y se borra al cerrar
-blackbox-i2p off
-```
-
-No sirve para la web normal ni funciona a la vez que el modo Tor. Mientras está encendido,
-tu equipo reenvía un poco de tráfico cifrado de otros usuarios: así funciona I2P, y tu
-proveedor de internet puede ver que la usas.
-
 ## Hablarle a la terminal
 
 Escribe lo que quieres hacer, sin saber órdenes:

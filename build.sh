@@ -81,6 +81,7 @@ file_permissions+=(
   ["/usr/local/bin/blackbox-antivirus"]="0:0:755"
   ["/usr/local/bin/blackbox-tor"]="0:0:755"
   ["/usr/local/bin/di"]="0:0:755"
+  ["/usr/local/bin/blackbox-camara"]="0:0:755"
   ["/usr/local/bin/blackbox-copia"]="0:0:755"
   ["/usr/local/bin/blackbox-panico"]="0:0:755"
   ["/usr/local/bin/blackbox-persist"]="0:0:755"

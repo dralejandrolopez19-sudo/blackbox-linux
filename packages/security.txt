@@ -8,3 +8,9 @@ lynis
 bubblewrap
 keepassxc
 clamav
+rkhunter
+mvt
+android-tools
+libimobiledevice
+nethogs
+psmisc

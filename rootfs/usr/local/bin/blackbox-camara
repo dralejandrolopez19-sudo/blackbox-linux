@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Bloquea la cámara y silencia el micrófono. Uso: blackbox-camara off|on|estado
+set -euo pipefail
+self=$(readlink -f "$0"); regla=/etc/modprobe.d/blackbox-camara.conf
+micro() { wpctl set-mute @DEFAULT_AUDIO_SOURCE@ "$1" 2>/dev/null || echo "Aviso: no encuentro ningún micrófono."; }
+case ${1:-estado} in
+  off|on)
+    [[ $EUID -ne 0 ]] || { echo "Ejecútalo sin sudo: el micrófono es de tu sesión."; exit 1; }
+    sudo "$self" "_$1"
+    if [[ $1 == off ]]; then micro 1; else micro 0; fi
+    "$self" estado;;
+  _off) # la regla impide que el controlador vuelva a cargarse, también tras reiniciar
+    echo 'install uvcvideo /usr/bin/false' > "$regla"
+    [[ ! -d /sys/module/uvcvideo ]] || modprobe -r uvcvideo || { echo "La cámara está en uso: cierra el programa que la usa y repite."; exit 1; };;
+  _on) rm -f "$regla"; modprobe uvcvideo;;
+  estado)
+    if compgen -G '/dev/video*' >/dev/null; then
+      echo "Cámara: DISPONIBLE"; fuser -v /dev/video* 2>&1 | grep . || echo "  Ningún programa tuyo la está usando."
+    elif [[ -e $regla ]]; then echo "Cámara: bloqueada"; else echo "Cámara: no se detecta ninguna"; fi
+    case $(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) in
+      *MUTED*) echo "Micrófono: silenciado";; "") echo "Micrófono: no se detecta";; *) echo "Micrófono: ACTIVO";; esac;;
+  *) sed -n '2s/^# //p' "$self"; exit 1;;
+esac

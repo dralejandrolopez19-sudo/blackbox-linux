@@ -67,6 +67,19 @@ infectado a `~/.cuarentena`. En el disco, las firmas y la vigilancia se activan 
 USB hay que activarla porque usa cerca de 1,5 GB de RAM. Un antivirus solo reconoce virus
 ya conocidos: no abras archivos en los que no confías.
 
+## Contra el espionaje
+
+| Para | Orden |
+|---|---|
+| Bloquear la cámara y silenciar el micrófono | `blackbox-camara off` (`on` para volver) |
+| Ver qué programas usan internet | `sudo nethogs` |
+| Buscar programas ocultos (rootkits) | `sudo rkhunter --check` |
+| Buscar señales de espionaje en un teléfono | `mvt-android` y `mvt-ios`, [guía](https://docs.mvt.re) |
+
+El micrófono solo se silencia: un programa malicioso podría reactivarlo. MVT exige tener el
+teléfono en la mano y el permiso de su dueño; no encontrar nada **no** demuestra que esté
+limpio. Si crees que te espían de verdad, no borres nada y busca ayuda de un especialista.
+
 ## Copias de seguridad
 
 ```

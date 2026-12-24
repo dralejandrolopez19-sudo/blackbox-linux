@@ -6,7 +6,13 @@ Conflicts=tor.service
 [Service]
 Type=notify
 NotifyAccess=all
+RuntimeDirectory=blackbox-tord
+ExecStartPre=+/usr/bin/install -d -o tor -g tor -m 700 /run/blackbox-tord
+ExecStartPre=+/usr/bin/rm -f /run/blackbox-tord/log
 ExecStart=/usr/bin/tor -f /etc/tor/torrc-blackbox --defaults-torrc /dev/null
+# El servicio no cuenta como activo hasta que Tor ha conectado de verdad
+ExecStartPost=/bin/sh -c 'until grep -q "Bootstrapped 100" /run/blackbox-tord/log 2>/dev/null; do sleep 1; done'
+TimeoutStartSec=infinity
 KillSignal=SIGINT
 Restart=always
 RestartSec=3

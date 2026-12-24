@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Abre el Tor Browser que trae Blackbox (firma comprobada al generar la ISO).
+set -euo pipefail
+opt=/opt/tor-browser; casa=$HOME/.local/share/torbrowser/tbb/x86_64/tor-browser
+if [[ ! -x $casa/Browser/start-tor-browser && ! -d $opt ]]; then
+  exec /usr/bin/torbrowser-launcher "$@"   # Arch reforzado sin la ISO: lo descarga
+fi
+if [[ -d /run/archiso ]] && ! mountpoint -q /persist; then
+  # Modo Sin rastro: se ejecuta desde el USB para no llenar la RAM
+  inicio=$opt/Browser/start-tor-browser
+else
+  # Copia propia: así el navegador se actualiza solo y AppArmor lo confina
+  if [[ ! -x $casa/Browser/start-tor-browser ]]; then
+    mkdir -p "${casa%/*}"; rm -rf "$casa.nuevo"; cp -r "$opt" "$casa.nuevo"
+    rm -f "$casa.nuevo/Browser/is-packaged-app"; mv "$casa.nuevo" "$casa"
+  fi
+  inicio=$casa/Browser/start-tor-browser
+fi
+# Con todo el sistema por Tor, usa ese mismo Tor: uno dentro de otro es lento y no protege más
+if [[ -e /run/blackbox-tor ]]; then
+  export TOR_PROVIDER=none TOR_SOCKS_HOST=127.0.0.1 TOR_SOCKS_PORT=9150
+fi
+exec "$inicio" --detach "$@"

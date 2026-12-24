@@ -4,7 +4,9 @@ set -euo pipefail
 active() { [[ -e /run/blackbox-tor ]]; }
 cmd=${1:-status}
 [[ $cmd != toggle ]] || { active && cmd=off || cmd=on; }
-if [[ $cmd == status ]]; then active && echo TOR || echo DIRECTO; exit; fi
+if [[ $cmd == status ]]; then
+  if ! active; then echo DIRECTO; elif systemctl -q is-active blackbox-tord; then echo TOR; else echo "TOR (conectando)"; fi; exit
+fi
 [[ $cmd == on || $cmd == off ]] || { sed -n '2s/^# //p' "$0"; exit 1; }
 if [[ $EUID -ne 0 ]]; then
   self=$(readlink -f "$0")

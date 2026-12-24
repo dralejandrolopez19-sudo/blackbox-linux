@@ -29,7 +29,7 @@ t "Cortafuegos cargado" nft list table inet blackbox
 (( live )) || t "Auditoría en marcha" systemctl is-active auditd
 (( live )) || t "USBGuard en marcha" systemctl is-active usbguard
 t "Cuenta root bloqueada" rootlocked
-if [[ -e /run/blackbox-tor ]]; then t "Modo Tor: reglas activas" nft list table inet blackbox_tor; else warn "Modo Tor apagado (blackbox-tor on)"; fi
+if [[ -e /run/blackbox-tor ]]; then t "Modo Tor: reglas activas" nft list table inet blackbox_tor; if systemctl -q is-active blackbox-tord; then ok "Tor conectado"; else warn "Tor todavía no ha conectado (¿hay wifi?)"; fi; else warn "Modo Tor apagado (blackbox-tor on)"; fi
 if closed; then ok "Ningún puerto escuchando hacia fuera"; else warn "Hay puertos escuchando (ss -ltunp); el cortafuegos los filtra"; fi
 if [[ $(bootctl status 2>/dev/null) == *"Secure Boot: enabled"* ]]; then ok "Secure Boot"; else warn "Secure Boot inactivo (ver blackbox-secureboot)"; fi
 failed=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)

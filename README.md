@@ -15,7 +15,7 @@ o instalada en el disco. No es un producto oficial de Arch Linux.
 |---|---|---|
 | Sin rastro | No, todo vive en la RAM | Directa |
 | Persistencia cifrada | Sí, en el USB | Directa |
-| Sin rastro + Tor | No | Solo por Tor |
+| Sin rastro + Tor (por defecto) | No | Solo por Tor |
 | Persistencia + Tor | Sí, en el USB | Solo por Tor |
 
 ## Almacenamiento persistente
@@ -42,7 +42,7 @@ La frase también pasa a ser la contraseña de `sudo` y del bloqueo de pantalla.
 | Copias cifradas | restic | |
 | Contraseñas | KeePassXC | |
 | Archivos cifrados | VeraCrypt, age, Kleopatra | |
-| Navegar | Firefox reforzado, Tor Browser | Tor Browser se descarga la primera vez |
+| Navegar | Firefox reforzado, Tor Browser | Incluido, con la firma comprobada |
 | Compartir anónimamente | OnionShare | |
 | Quitar metadatos | Metadata Cleaner, `mat2` | |
 
@@ -119,9 +119,17 @@ Con la pantalla bloqueada el atajo no llega: mantén pulsado el botón de encend
 
 ## Modo Tor
 
-`Super+T`, un clic en `[TOR: OFF]` o `blackbox-tor on`. Todo el sistema sale por Tor o no
+**Encendido desde el arranque**: es la primera opción del menú del USB y la respuesta por defecto
+del instalador. La barra dice `[TOR: CONECTANDO]` y, cuando de verdad funciona, `[TOR: ON]`.
+Se apaga y se enciende con `Super+T`, un clic en la barra o `blackbox-tor on|off`. Todo el sistema sale por Tor o no
 sale: si Tor se cae, no hay red. UDP e IPv6 se bloquean, así que las llamadas no funcionan.
-En un sistema instalado, `sudo touch /etc/blackbox-tor-siempre` lo activa en cada arranque.
+En un sistema instalado, el archivo `/etc/blackbox-tor-siempre` decide si arranca encendido.
+
+- **Wifi de hotel o cafetería**: apaga Tor, acepta su página de entrada y vuelve a encenderlo.
+- **Algunos bancos y webs bloquean Tor.** No lo apagues para eso si no quieres que sepan dónde estás.
+- **La hora del equipo debe ser correcta**: con Tor encendido no se puede ajustar por internet.
+- Quien da la conexión ve que usas Tor, aunque no qué haces. En algunos países es delicado.
+- `vigila tor` enseña los circuitos. Tor Browser usa el mismo Tor del sistema.
 
 ## Hablarle a la terminal
 

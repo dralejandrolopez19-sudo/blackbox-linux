@@ -289,6 +289,7 @@ REGLAS = [
     ([r"\b(navegador|browser)\b", r"\btor\b"], ["torbrowser-launcher"], VER, "Abrir Tor Browser", "abre el navegador tor"),
     ([r"\btor\b", ENCENDER], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", "activa tor"),
     ([r"\banonim[oa]\b", r"\b(navega|navegar|modo|ponme|conexion)\b"], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", ""),
+    ([r"\btor\b", r"\b(vigila|vigilar|circuito|circuitos|trafico)\b"], ["sudo", "nyx", "-s", "/run/blackbox-tord/control"], VER, "Ver los circuitos y el tráfico de Tor (se sale con q)", "vigila tor"),
     # Copias
     ([r"\b(copia|copias|respaldo|backup)\b", r"\b(restaura|restaurar|recupera|recuperar)\b"], ["blackbox-copia", "restaurar"], CAMBIA, "Recuperar la última copia en una carpeta nueva", "recupera la copia de seguridad"),
     ([r"\b(copias|respaldos)\b", r"\b(que|ver|lista|muestra|cuantas)\b"], ["blackbox-copia", "estado"], VER, "Ver las copias guardadas", "qué copias tengo"),

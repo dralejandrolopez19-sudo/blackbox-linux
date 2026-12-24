@@ -31,6 +31,8 @@ sort -u -o "$p/packages.x86_64" "$p/packages.x86_64"
 
 cp -r rootfs/. "$a/"
 cp live/blackbox-persist.service "$a/etc/systemd/system/"
+# shellcheck source=live/tor-browser.sh
+source live/tor-browser.sh; tor_browser "$a" "$work/tb"
 mkdir -p "$a/usr/share/blackbox"; cp -r rootfs packages "$a/usr/share/blackbox/"
 
 # Red: NetworkManager en lugar de networkd/iwd; sin cloud-init
@@ -82,6 +84,7 @@ file_permissions+=(
   ["/usr/local/bin/blackbox-antivirus"]="0:0:755"
   ["/usr/local/bin/blackbox-tor"]="0:0:755"
   ["/usr/local/bin/di"]="0:0:755"
+  ["/usr/local/bin/torbrowser-launcher"]="0:0:755"
   ["/usr/local/bin/blackbox-camara"]="0:0:755"
   ["/usr/local/bin/blackbox-copia"]="0:0:755"
   ["/usr/local/bin/blackbox-reparar"]="0:0:755"

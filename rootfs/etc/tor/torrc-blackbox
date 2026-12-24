@@ -2,7 +2,15 @@
 User tor
 DataDirectory /var/lib/tor
 SocksPort 127.0.0.1:9050 IsolateDestAddr
+# Para Tor Browser y OnionShare
+SocksPort 127.0.0.1:9150
 TransPort 127.0.0.1:9040 IsolateDestAddr
 DNSPort 127.0.0.1:5353
 VirtualAddrNetworkIPv4 10.192.0.0/10
 AutomapHostsOnResolve 1
+# Solo para el administrador (sudo nyx): quien controla Tor puede averiguar tu IP real
+ControlSocket /run/blackbox-tord/control
+CookieAuthentication 1
+CookieAuthFile /run/blackbox-tord/cookie
+Log notice file /run/blackbox-tord/log
+Log notice stdout

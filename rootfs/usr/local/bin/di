@@ -90,6 +90,12 @@ def uno(f, *verbos):
 
 
 # ---- órdenes con datos ----
+def actualizar(_):
+    if LIVE:
+        raise Falta("En el USB las actualizaciones se pierden al apagar: descarga la ISO más nueva de Blackbox.")
+    return ["sudo", "pacman", "-Syu"]
+
+
 def papelera(f):
     a = uno(f, "borra|borrar|elimina|eliminar|tira|papelera")
     if os.path.realpath(HOME).startswith(os.path.realpath(a)) or a in {xdg_o_nada(t) for t in CARPETAS.values()}:
@@ -336,8 +342,8 @@ REGLAS = [
     ([r"\b(procesos|lento|lenta|consume|consumiendo|rendimiento)\b"], ["btop"], VER, "Ver qué está usando el equipo (se sale con q)", "por qué va lento"),
     ([r"\b(hora|fecha|dia es)\b"], ["date"], VER, "Ver fecha y hora", "qué hora es"),
     ([r"\bcalendario\b"], ["cal"], VER, "Ver el calendario", "muestra el calendario"),
-    ([r"\b(actualiza|actualizar)\b", r"\b(sistema|equipo|todo|blackbox|programas)\b"], ["sudo", "pacman", "-Syu"], CAMBIA, "Actualizar el sistema", "actualiza el sistema"),
-    ([r"\b(instala|instalar|instalame)\b"], lambda f: ["sudo", "pacman", "-S", "--needed", paquete(f, "instala|instalar|instalame")], CAMBIA, "Instalar un programa", "instala vlc"),
+    ([r"\b(actualiza|actualizar)\b", r"\b(sistema|equipo|todo|blackbox|programas)\b"], actualizar, CAMBIA, "Actualizar el sistema", "actualiza el sistema"),
+    ([r"\b(instala|instalar|instalame)\b"], lambda f: ["sudo", "pacman", "-Sy" if LIVE else "-Syu", "--needed", paquete(f, "instala|instalar|instalame")], CAMBIA, "Instalar un programa", "instala vlc"),
     ([r"\b(reinicia|reiniciar)\b"], ["systemctl", "reboot"], PELIGRO, "Reiniciar el equipo", "reinicia"),
     ([r"\b(suspende|suspender|duerme|hiberna)\b"], ["systemctl", "suspend"], CAMBIA, "Suspender el equipo", "suspende"),
     ([r"^(apaga|apagar|apagate)( (el|la|este|esta) (equipo|computadora|ordenador|pc|laptop|portatil|sistema|maquina)| todo)?( ya| ahora)?$"], ["systemctl", "poweroff"], PELIGRO, "Apagar el equipo", "apaga el equipo"),
@@ -415,7 +421,9 @@ def main(args):
             subprocess.Popen(orden, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
             return 0
-        return subprocess.run(orden).returncode
+        # Sin los avisos internos de PipeWire ni de grep, que solo confunden
+        ruido = subprocess.DEVNULL if "rkhunter" in orden else None
+        return subprocess.run(orden, stderr=ruido, env={**os.environ, "PIPEWIRE_DEBUG": "0", "WIREPLUMBER_DEBUG": "0"}).returncode
     except FileNotFoundError:
         print(f"No está instalado: {orden[0]}")
         return 127

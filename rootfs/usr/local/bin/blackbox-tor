@@ -6,7 +6,11 @@ cmd=${1:-status}
 [[ $cmd != toggle ]] || { active && cmd=off || cmd=on; }
 if [[ $cmd == status ]]; then active && echo TOR || echo DIRECTO; exit; fi
 [[ $cmd == on || $cmd == off ]] || { sed -n '2s/^# //p' "$0"; exit 1; }
-[[ $EUID -eq 0 ]] || exec pkexec "$(readlink -f "$0")" "$cmd"
+if [[ $EUID -ne 0 ]]; then
+  self=$(readlink -f "$0")
+  sudo -n true 2>/dev/null && exec sudo -n "$self" "$cmd"   # USB sin contraseña o sudo reciente
+  exec pkexec "$self" "$cmd"
+fi
 drop=/run/systemd/resolved.conf.d/zz-blackbox-tor.conf
 if [[ $cmd == on ]]; then
   nft -f /usr/share/blackbox/sys/tor.nft      # primero se corta la red, luego arranca Tor

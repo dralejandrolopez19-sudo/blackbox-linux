@@ -30,6 +30,9 @@ elegir() { # deja en $destino la carpeta donde vive la copia
     [[ -w $m ]] || continue
     rutas+=("$m"); nombres+=("$(lsblk -dno SIZE,LABEL "$d" | xargs)")
   done < <(candidatas)
+  if (( ! ${#rutas[@]} )) && systemctl -q is-active usbguard; then
+    echo "Las memorias nuevas llegan bloqueadas. Para permitir la tuya: di autoriza una memoria usb" >&2
+  fi
   (( ${#rutas[@]} )) || die "no encuentro ninguna memoria donde pueda escribir. Conéctala y repite."
   if (( ${#rutas[@]} == 1 )); then n=1; else
     echo "Memorias conectadas:"; for n in "${!rutas[@]}"; do echo "  $((n+1))) ${nombres[n]}  ${rutas[n]}"; done

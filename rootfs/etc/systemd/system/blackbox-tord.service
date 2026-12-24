@@ -6,7 +6,6 @@ Conflicts=tor.service
 [Service]
 Type=notify
 NotifyAccess=all
-RuntimeDirectory=blackbox-tord
 ExecStartPre=+/usr/bin/install -d -o tor -g tor -m 700 /run/blackbox-tord
 ExecStartPre=+/usr/bin/rm -f /run/blackbox-tord/log
 ExecStart=/usr/bin/tor -f /etc/tor/torrc-blackbox --defaults-torrc /dev/null
@@ -21,6 +20,6 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/tor
+ReadWritePaths=/var/lib/tor -/run/blackbox-tord
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_KILL

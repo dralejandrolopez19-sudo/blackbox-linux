@@ -93,8 +93,10 @@ file_permissions+=(
   ["/etc/skel/.config/polybar/launch.sh"]="0:0:755"
 )
 C
+# mkarchiso quita los permisos de ejecución: se declaran los de Tor Browser
+{ echo 'file_permissions+=('; find "$a/opt/tor-browser" -type f -perm -u+x -printf '  ["/opt/tor-browser/%P"]="0:0:755"\n'; echo ')'; } >> "$p/profiledef.sh"
 # Menú de arranque: cuatro modos
-kopt="archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% copytoram=n quiet $(sed 's/ audit=1 / /' packages/cmdline)"
+kopt="archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% copytoram=n cow_spacesize=50% quiet $(sed 's/ audit=1 / /' packages/cmdline)"
 rm -f "$p"/efiboot/loader/entries/*; cp live/splash.png "$p/syslinux/splash.png"
 printf 'timeout 15\ndefault 1-*\neditor no\n' > "$p/efiboot/loader/loader.conf"
 sed -i 's/Arch Linux/Blackbox Linux/; s/^SERIAL.*//' "$p/syslinux/archiso_head.cfg"

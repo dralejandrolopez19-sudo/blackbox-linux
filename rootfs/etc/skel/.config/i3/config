@@ -29,6 +29,8 @@ bindsym $mod+m exec thunderbird
 bindsym $mod+o exec libreoffice
 bindsym $mod+t exec --no-startup-id blackbox-tor toggle
 bindsym $mod+Shift+b exec torbrowser-launcher
+# Tamaño estándar: una ventana a medida te distingue de los demás
+for_window [class="Tor Browser"] floating enable
 bindsym $mod+Shift+Delete exec --no-startup-id blackbox-panico
 bindsym $mod+Escape exec --no-startup-id loginctl lock-session
 bindsym Print exec --no-startup-id maim -s | xclip -selection clipboard -t image/png

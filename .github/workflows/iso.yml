@@ -28,4 +28,5 @@ jobs:
           split -b 1900M -d -a 1 "$iso" "$iso.parte"
           tag="iso-$(date +%Y.%m.%d)-${{ github.run_number }}"
           printf 'Descarga todas las partes y únelas:\n\nLinux/Mac: `cat %s.parte* > %s`\n\nWindows (cmd): `copy /b %s.parte0+%s.parte1 %s`\n\nComprueba el resultado con SHA256SUMS.\n' "$iso" "$iso" "$iso" "$iso" "$iso" > notas.md
-          gh release create "$tag" --title "Blackbox Linux $tag" --notes-file notas.md "$iso".parte* SHA256SUMS
+          # "En pruebas" hasta que alguien la arranque: gh release edit TAG --prerelease=false --latest
+          gh release create "$tag" --prerelease --title "Blackbox Linux $tag" --notes-file notas.md "$iso".parte* SHA256SUMS

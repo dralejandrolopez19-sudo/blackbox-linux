@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Apaga al instante, sin preguntar ni guardar. Atajo: Super+Shift+Supr
+[[ $EUID -eq 0 ]] || exec sudo -n "$(readlink -f "$0")"
+timeout 2 sync
+systemctl poweroff --force --force

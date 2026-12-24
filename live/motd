@@ -7,6 +7,7 @@
   nmtui    conectar wifi    sudo blackbox-persist crear   guardar datos cifrados en el USB
   passwd   poner contraseña (ahora está vacía y sudo no la pide)
   blackbox-antivirus        actualizar, escanear y vigilar
-  setxkbmap us              cambiar el teclado (us, es, latam)
+  Alt+Shift                 cambiar el teclado entre inglés y latino
+  Super+Shift+Supr          pánico: apaga al instante sin guardar
   sudo blackbox-install     instalar en el disco (lo borra)
 

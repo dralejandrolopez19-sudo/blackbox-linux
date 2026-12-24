@@ -35,7 +35,7 @@ ask BLACKBOX_HOST "Nombre del equipo" blackbox
 ask BLACKBOX_USER "Nombre de usuario"
 [[ $BLACKBOX_USER =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "Usa minúsculas, números, - o _."
 [[ $BLACKBOX_HOST =~ ^[A-Za-z0-9-]{1,63}$ ]] || die "Nombre de equipo no válido."
-ask BLACKBOX_KEYMAP "Teclado de consola (la-latin1, es, us)" la-latin1
+ask BLACKBOX_KEYMAP "Teclado (us, la-latin1, es)" us
 localectl list-keymaps | grep -qx -- "$BLACKBOX_KEYMAP" || die "Teclado desconocido."
 ask BLACKBOX_LOCALE "Idioma (es_MX, es_ES, es_AR...)" es_MX
 [[ -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]] || die "Idioma desconocido."
@@ -86,9 +86,9 @@ sed -Ei "s/^#($BLACKBOX_LOCALE\.UTF-8 .*|en_US\.UTF-8 .*)/\1/" /mnt/etc/locale.g
 run locale-gen
 echo "LANG=$BLACKBOX_LOCALE.UTF-8" > /mnt/etc/locale.conf
 echo "$BLACKBOX_HOST" > /mnt/etc/hostname
-case $BLACKBOX_KEYMAP in la-latin1) x=latam;; es) x=es;; us) x=us;; *) x=${BLACKBOX_KEYMAP%%-*};; esac
+v=""; case $BLACKBOX_KEYMAP in la-latin1) x=latam;; es) x=es;; us) x=us v=altgr-intl;; *) x=${BLACKBOX_KEYMAP%%-*};; esac
 mkdir -p /mnt/etc/X11/xorg.conf.d
-printf 'Section "InputClass"\n  Identifier "teclado"\n  MatchIsKeyboard "on"\n  Option "XkbLayout" "%s"\nEndSection\n' "$x" > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf
+printf 'Section "InputClass"\n  Identifier "teclado"\n  MatchIsKeyboard "on"\n  Option "XkbLayout" "%s,latam"\n  Option "XkbVariant" "%s,"\n  Option "XkbOptions" "grp:alt_shift_toggle"\nEndSection\n' "$x" "$v" > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf
 
 cat > /mnt/etc/mkinitcpio.conf.d/blackbox.conf <<'C'
 HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)

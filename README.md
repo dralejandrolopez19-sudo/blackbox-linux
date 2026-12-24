@@ -67,6 +67,28 @@ infectado a `~/.cuarentena`. En el disco, las firmas y la vigilancia se activan 
 USB hay que activarla porque usa cerca de 1,5 GB de RAM. Un antivirus solo reconoce virus
 ya conocidos: no abras archivos en los que no confías.
 
+## Copias de seguridad
+
+```
+blackbox-copia hacer       # en otra memoria USB, cifrada con su propia contraseña
+blackbox-copia restaurar   # la recupera en una carpeta nueva, sin tocar lo actual
+```
+
+Guarda tu carpeta personal, comprueba la copia y borra las muy antiguas. No borra lo demás
+que haya en la memoria. Ten la memoria guardada aparte: si está siempre conectada, un virus
+o un ladrón se la llevan también. En el sistema instalado, autorízala antes (ver Protecciones).
+
+## Llave física (YubiKey y similares)
+
+Firefox ya las reconoce: añádela en los ajustes de seguridad de tu correo, banco o nube.
+Registra **dos** y guarda una en casa, por si pierdes la otra. En el sistema instalado, un
+USB nuevo está bloqueado hasta que lo autorices (ver Protecciones).
+
+## Botón de pánico
+
+`Super+Shift+Supr` apaga el equipo al instante, sin preguntar y **sin guardar**. En modo Sin
+rastro la sesión desaparece; con persistencia o instalado, el disco queda cerrado y cifrado.
+
 ## Modo Tor
 
 `Super+T`, un clic en `[TOR: OFF]` o `blackbox-tor on`. Todo el sistema sale por Tor o no
@@ -128,6 +150,7 @@ Autorizar un USB nuevo: `sudo usbguard list-devices --blocked` y luego
 | Super+Shift+B | Tor Browser | Super+1…9 | Cambiar de escritorio |
 | Super+C | Signal | Super+F | Pantalla completa |
 | Super+O | LibreOffice | Super+N | Archivos |
+| Super+Shift+Supr | Pánico: apagar ya | Alt+Shift | Teclado inglés / latino |
 | Super+M | Correo | Super+Shift+E | Salir |
 
 ## Límites: léelos

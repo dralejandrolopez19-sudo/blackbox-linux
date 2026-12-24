@@ -283,6 +283,10 @@ REGLAS = [
     ([r"\b(navegador|browser)\b", r"\btor\b"], ["torbrowser-launcher"], VER, "Abrir Tor Browser", "abre el navegador tor"),
     ([r"\btor\b", ENCENDER], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", "activa tor"),
     ([r"\banonim[oa]\b", r"\b(navega|navegar|modo|ponme|conexion)\b"], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", ""),
+    # Copias
+    ([r"\b(copia|copias|respaldo|backup)\b", r"\b(restaura|restaurar|recupera|recuperar)\b"], ["blackbox-copia", "restaurar"], CAMBIA, "Recuperar la última copia en una carpeta nueva", "recupera la copia de seguridad"),
+    ([r"\b(copias|respaldos)\b", r"\b(que|ver|lista|muestra|cuantas)\b"], ["blackbox-copia", "estado"], VER, "Ver las copias guardadas", "qué copias tengo"),
+    ([r"\b(copia|respaldo|backup)\b", r"\b(seguridad|respaldo|backup)\b"], ["blackbox-copia", "hacer"], CAMBIA, "Guardar una copia cifrada de tus archivos en otra memoria", "haz una copia de seguridad"),
     # Seguridad
     ([r"\b(actualiza|actualizar|descarga)\b", r"\b(antivirus|virus|firmas)\b"], ["blackbox-antivirus", "actualizar"], CAMBIA, "Descargar las firmas de virus", "actualiza el antivirus"),
     ([r"\b(antivirus|virus|vigilancia)\b", APAGAR], ["blackbox-antivirus", "vigilar", "off"], CAMBIA, "Apagar la vigilancia en tiempo real", ""),
@@ -296,6 +300,7 @@ REGLAS = [
     ([r"\b(persistente|persistencia)\b", r"\b(crea|crear|activa|configura|haz)\b"], ["sudo", "blackbox-persist", "crear"], PELIGRO, "Crear una partición cifrada en el espacio libre de este USB", "crea el almacenamiento persistente"),
     ([r"\b(persistente|persistencia)\b"], ["sudo", "blackbox-persist", "estado"], VER, "Ver el almacenamiento persistente", ""),
     ([r"\b(bloquea|bloquear)\b"], ["loginctl", "lock-session"], VER, "Bloquear la pantalla", "bloquea la pantalla"),
+    ([r"\b(usb|llave|memoria)\b", r"\b(bloquead[oa]s?|autoriza|autorizar|permite|permitir)\b"], ["sudo", "usbguard", "list-devices", "--blocked"], VER, "Ver los USB bloqueados. Para permitir uno: sudo usbguard allow-device NÚMERO -p", "autoriza una llave usb"),
     # Buscar y archivos
     ([BUSCAR, WEB], buscar_web, VER, "Buscar en DuckDuckGo", "busca en internet recetas de pan"),
     ([r"\b(crea|crear|haz|nueva)\b", r"\b(carpeta|directorio)\b"], crear_carpeta, VER, "Crear una carpeta", "crea la carpeta notas"),

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Copias de seguridad cifradas en otra memoria o disco USB (restic). Uso:
+#   blackbox-copia hacer [CARPETA]      guarda tu carpeta personal y comprueba la copia
+#   blackbox-copia restaurar [CARPETA]  recupera la última copia en una carpeta nueva
+#   blackbox-copia estado [CARPETA]     lista las copias guardadas
+# CARPETA es dónde está la copia. Si no la dices, busca las memorias conectadas.
+set -euo pipefail
+self=$(readlink -f "$0")
+die() { echo "Error: $*" >&2; exit 1; }
+[[ $EUID -ne 0 ]] || die "ejecútalo sin sudo, desde tu usuario."
+
+elegir() { # deja en $destino la carpeta donde vive la copia
+  local d m nombres=() rutas=() n
+  if [[ -n ${1:-} ]]; then destino=$(realpath -e -- "$1") || die "no existe $1"; return; fi
+  while IFS= read -r d; do
+    [[ -b $d ]] || continue
+    m=$(lsblk -dnro MOUNTPOINT "$d"); m=$(printf '%b' "$m")
+    [[ $m != /run/archiso/* && $m != /persist && $m != /boot* && $m != /efi ]] || continue
+    if [[ -z $m ]]; then udisksctl mount --no-user-interaction -b "$d" >/dev/null 2>&1 || continue; m=$(printf '%b' "$(lsblk -dnro MOUNTPOINT "$d")"); fi
+    [[ -w $m ]] || continue
+    rutas+=("$m"); nombres+=("$(lsblk -dno SIZE,LABEL "$d" | xargs)")
+  done < <(lsblk -nrpo NAME,TYPE,FSTYPE,HOTPLUG,LABEL | awk '$2=="part" && $3!="" && $3!="crypto_LUKS" && $3!="iso9660" && $4==1 && $5!="VTOYEFI" {print $1}')
+  (( ${#rutas[@]} )) || die "no encuentro ninguna memoria donde pueda escribir. Conéctala y repite."
+  if (( ${#rutas[@]} == 1 )); then n=1; else
+    echo "Memorias conectadas:"; for n in "${!rutas[@]}"; do echo "  $((n+1))) ${nombres[n]}  ${rutas[n]}"; done
+    read -rp "¿Cuál? [número] " n
+    [[ $n =~ ^[1-9]$ ]] && (( n <= ${#rutas[@]} )) || die "cancelado."
+  fi
+  destino=${rutas[n-1]}; echo "Usando: ${nombres[n-1]} ($destino)"
+}
+clave() { # la contraseña solo viaja por el entorno de restic
+  [[ -n ${RESTIC_PASSWORD:-} ]] && return
+  local p q
+  read -rsp "Contraseña de la copia: " p; echo
+  if [[ ${1:-} == nueva ]]; then
+    (( ${#p} >= 12 )) || die "usa 12 caracteres o más."
+    read -rsp "Repítela: " q; echo; [[ $p == "$q" ]] || die "no coinciden."
+  fi
+  export RESTIC_PASSWORD=$p
+}
+
+cmd=${1:-}; case $cmd in hacer|restaurar|estado) ;; *) sed -n '2,6s/^# \?//p' "$self"; exit 1;; esac
+elegir "${2:-}"; export RESTIC_REPOSITORY=$destino/blackbox-copia
+if [[ ! -e $RESTIC_REPOSITORY/config ]]; then
+  [[ $cmd == hacer ]] || die "ahí no hay ninguna copia de Blackbox."
+  echo "Primera copia en esta memoria. Inventa una contraseña y apúntala en un lugar seguro:"
+  echo "si la pierdes, nadie podrá recuperar la copia."
+  clave nueva; restic init -q
+else
+  clave; restic cat config >/dev/null 2>&1 || die "contraseña incorrecta o copia dañada."
+fi
+case $cmd in
+  hacer)
+    restic backup --one-file-system --exclude-caches --exclude="$HOME/.cache" \
+      --exclude="$HOME/.local/share/Trash" --exclude="$HOME/.cuarentena" --exclude="$RESTIC_REPOSITORY" -- "$HOME"
+    # 7 diarias, 4 semanales y 12 mensuales; las más viejas se borran
+    restic forget -q --prune --keep-last 3 --keep-daily 7 --keep-weekly 4 --keep-monthly 12
+    restic check -q --read-data-subset=5% || die "la copia NO ha pasado la comprobación. No te fíes de ella."
+    sync; echo "Copia hecha y comprobada. Expulsa la memoria y guárdala en otro sitio.";;
+  restaurar)
+    r=$HOME/Restaurado-$(date +%Y%m%d-%H%M%S)
+    restic restore latest --target "$r"
+    echo "Recuperado en $r (tus archivos actuales no se han tocado).";;
+  estado) restic snapshots --compact;;
+esac

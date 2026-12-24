@@ -10,6 +10,11 @@
   "ExtensionSettings": { "uBlock0@raymondhill.net": { "installation_mode": "normal_installed",
     "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi" } },
   "Preferences": {
+    "browser.newtabpage.activity-stream.showWeather": { "Value": false, "Status": "locked" },
+    "browser.newtabpage.activity-stream.system.showWeather": { "Value": false, "Status": "locked" },
+    "browser.newtabpage.activity-stream.widgets.system.weather.enabled": { "Value": false, "Status": "locked" },
+    "browser.newtabpage.activity-stream.widgets.enabled": { "Value": false, "Status": "locked" },
+    "browser.newtabpage.activity-stream.widgets.system.enabled": { "Value": false, "Status": "locked" },
     "privacy.globalprivacycontrol.enabled": { "Value": true, "Status": "default" },
     "privacy.fingerprintingProtection": { "Value": true, "Status": "default" },
     "media.peerconnection.ice.default_address_only": { "Value": true, "Status": "default" }

@@ -15,7 +15,7 @@ o instalada en el disco. No es un producto oficial de Arch Linux.
 |---|---|---|
 | Sin rastro | No, todo vive en la RAM | Directa |
 | Persistencia cifrada | Sí, en el USB | Directa |
-| Sin rastro + Tor (por defecto) | No | Solo por Tor |
+| Sin rastro + Tor | No | Solo por Tor |
 | Persistencia + Tor | Sí, en el USB | Solo por Tor |
 
 ## Almacenamiento persistente
@@ -119,9 +119,10 @@ Con la pantalla bloqueada el atajo no llega: mantén pulsado el botón de encend
 
 ## Modo Tor
 
-**Encendido desde el arranque**: es la primera opción del menú del USB y la respuesta por defecto
-del instalador. La barra dice `[TOR: CONECTANDO]` y, cuando de verdad funciona, `[TOR: ON]`.
-Se apaga y se enciende con `Super+T`, un clic en la barra o `blackbox-tor on|off`. Todo el sistema sale por Tor o no
+Para navegar en privado basta **Tor Browser** (`Super+Shift+B`), que ya viene incluido y no necesita
+este modo. El modo Tor es para que **todo** el equipo salga por Tor. Viene apagado: se enciende y se
+apaga con `Super+T`, un clic en la barra o `blackbox-tor on|off`, o eligiéndolo en el menú de arranque
+o al instalar. La barra dice `[TOR: CONECTANDO]` y, cuando de verdad funciona, `[TOR: ON]`. Todo el sistema sale por Tor o no
 sale: si Tor se cae, no hay red. UDP e IPv6 se bloquean, así que las llamadas no funcionan.
 En un sistema instalado, el archivo `/etc/blackbox-tor-siempre` decide si arranca encendido.
 

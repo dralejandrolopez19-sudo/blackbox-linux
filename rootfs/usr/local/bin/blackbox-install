@@ -41,7 +41,7 @@ ask BLACKBOX_LOCALE "Idioma (es_MX, es_ES, es_AR...)" es_MX
 [[ -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]] || die "Idioma desconocido."
 ask BLACKBOX_TZ "Zona horaria (ej. America/Mexico_City)" UTC
 [[ -f /usr/share/zoneinfo/$BLACKBOX_TZ ]] || die "Zona horaria desconocida."
-ask BLACKBOX_TOR "¿Todo por Tor desde el arranque? Más privado, pero más lento y sin llamadas (si/no)" si
+ask BLACKBOX_TOR "¿Todo por Tor desde el arranque? Más privado, pero más lento y sin llamadas (si/no)" no
 [[ $BLACKBOX_TOR =~ ^(si|no)$ ]] || die "Responde si o no."
 secret BLACKBOX_LUKS_PASS "Frase para cifrar el disco (si la pierdes, no hay recuperación)" 12
 secret BLACKBOX_USER_PASS "Contraseña de $BLACKBOX_USER" 8

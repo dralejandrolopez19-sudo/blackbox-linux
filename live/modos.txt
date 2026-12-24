@@ -1,4 +1,4 @@
+Blackbox Linux - Sin rastro (todo en RAM)|
+Blackbox Linux - Persistencia cifrada|blackbox.persist
 Blackbox Linux - Sin rastro + todo por Tor|blackbox.tor
 Blackbox Linux - Persistencia cifrada + todo por Tor|blackbox.persist blackbox.tor
-Blackbox Linux - Sin rastro, conexion normal|
-Blackbox Linux - Persistencia cifrada, conexion normal|blackbox.persist

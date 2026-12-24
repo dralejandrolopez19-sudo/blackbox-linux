@@ -9,6 +9,16 @@ self=$(readlink -f "$0")
 die() { echo "Error: $*" >&2; exit 1; }
 [[ $EUID -ne 0 ]] || die "ejecútalo sin sudo, desde tu usuario."
 
+candidatas() { # particiones con datos en discos USB o tarjetas
+  local d p f l
+  for d in $(lsblk -dnpo NAME); do
+    [[ $(lsblk -dnro TRAN "$d") =~ ^(usb|mmc)$ || $(lsblk -dnro RM "$d") == 1 ]] || continue
+    for p in $(lsblk -nlpo NAME "$d"); do
+      f=$(lsblk -dnro FSTYPE "$p"); l=$(lsblk -dnro LABEL "$p")
+      [[ -z $f || $f =~ ^(crypto_LUKS|iso9660|squashfs|swap)$ || $l =~ ^(VTOYEFI|ARCHISO_EFI)$ ]] || echo "$p"
+    done
+  done
+}
 elegir() { # deja en $destino la carpeta donde vive la copia
   local d m nombres=() rutas=() n
   if [[ -n ${1:-} ]]; then destino=$(realpath -e -- "$1") || die "no existe $1"; return; fi
@@ -19,7 +29,7 @@ elegir() { # deja en $destino la carpeta donde vive la copia
     if [[ -z $m ]]; then udisksctl mount --no-user-interaction -b "$d" >/dev/null 2>&1 || continue; m=$(printf '%b' "$(lsblk -dnro MOUNTPOINT "$d")"); fi
     [[ -w $m ]] || continue
     rutas+=("$m"); nombres+=("$(lsblk -dno SIZE,LABEL "$d" | xargs)")
-  done < <(lsblk -nrpo NAME,TYPE,FSTYPE,HOTPLUG,LABEL | awk '$2=="part" && $3!="" && $3!="crypto_LUKS" && $3!="iso9660" && $4==1 && $5!="VTOYEFI" {print $1}')
+  done < <(candidatas)
   (( ${#rutas[@]} )) || die "no encuentro ninguna memoria donde pueda escribir. Conéctala y repite."
   if (( ${#rutas[@]} == 1 )); then n=1; else
     echo "Memorias conectadas:"; for n in "${!rutas[@]}"; do echo "  $((n+1))) ${nombres[n]}  ${rutas[n]}"; done

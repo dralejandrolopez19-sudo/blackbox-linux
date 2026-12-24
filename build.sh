@@ -73,6 +73,8 @@ file_permissions+=(
   ["/usr/local/bin/element-desktop"]="0:0:755"
   ["/usr/local/bin/blackbox-antivirus"]="0:0:755"
   ["/usr/local/bin/blackbox-tor"]="0:0:755"
+  ["/usr/local/bin/blackbox-i2p"]="0:0:755"
+  ["/usr/local/bin/di"]="0:0:755"
   ["/usr/local/bin/blackbox-persist"]="0:0:755"
   ["/etc/skel/.config/polybar/launch.sh"]="0:0:755"
 )

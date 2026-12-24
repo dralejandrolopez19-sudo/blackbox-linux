@@ -1,0 +1,422 @@
+#!/usr/bin/python3 -I
+"""Convierte frases normales en órdenes. Todo ocurre en este equipo, sin conexión.
+
+Uso: di FRASE         di conecta el wifi
+     di -n FRASE      solo enseña la orden, no la ejecuta
+     di ayuda         lista de lo que entiende
+"""
+import glob, os, re, shlex, subprocess, sys, time, unicodedata
+from urllib.parse import quote_plus
+
+# Niveles: ver = se ejecuta sin más; cambia = pregunta [S/n];
+# peligro = hay que escribir SI; mostrar = nunca se ejecuta desde aquí
+VER, CAMBIA, PELIGRO, MOSTRAR = "ver", "cambia", "peligro", "mostrar"
+HOME = os.path.expanduser("~")
+LIVE = os.path.isdir("/run/archiso")
+
+
+class Falta(Exception):
+    """La frase se entiende, pero falta un dato o algo no cuadra."""
+
+
+def norm(s):
+    s = unicodedata.normalize("NFD", s.lower().replace("ñ", "\0"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn").replace("\0", "ñ")
+
+
+VACIAS = set("""el la los las un una unos unas de del al a en con por para que mi mis tu su se me lo le y
+archivo archivos fichero ficheros documento foto imagen video carpeta directorio llamado llamada llamados
+nombre favor porfa quiero quisiera puedes podrias necesito hay este esta esto ese esa mira dentro sobre
+programa programas paquete paquetes aplicacion aplicaciones app llame""".split())
+
+CARPETAS = {"descargas": "DOWNLOAD", "documentos": "DOCUMENTS", "imagenes": "PICTURES", "fotos": "PICTURES",
+            "musica": "MUSIC", "videos": "VIDEOS", "escritorio": "DESKTOP"}
+
+
+def xdg(tipo):
+    try:
+        r = subprocess.run(["xdg-user-dir", tipo], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        r = ""
+    if not r or os.path.realpath(r) == os.path.realpath(HOME):  # sin configurar
+        raise Falta("Esa carpeta no existe todavía en este equipo.")
+    return r
+
+
+class Frase:
+    def __init__(self, palabras):
+        self.orig = [p.strip("¿?¡!,;\"") for p in palabras]
+        self.orig = [p.rstrip(".") if p.strip(".") else p for p in self.orig if p]
+        self.pal = [norm(p) for p in self.orig]
+        self.txt = " ".join(self.pal)
+
+    def resto(self, *quitar):
+        """Palabras originales que no son verbo ni relleno."""
+        q = re.compile("^(?:%s)$" % "|".join(quitar)) if quitar else None
+        return [o for o, n in zip(self.orig, self.pal) if n not in VACIAS and not (q and q.match(n))]
+
+    def numero(self):
+        m = re.search(r"\b(\d{1,3})\b", self.txt)
+        return min(int(m[1]), 100) if m else None
+
+    def carpeta(self):
+        for p in self.pal:
+            if p in CARPETAS:
+                return xdg(CARPETAS[p])
+        for o in self.orig:
+            r = os.path.abspath(os.path.expanduser(o))
+            if norm(o) not in VACIAS and os.path.isdir(r):
+                return r
+        return None
+
+
+def ruta(nombre, existe=True):
+    """Ruta absoluta: así un nombre que empieza por «-» nunca se toma por opción."""
+    if norm(nombre) in CARPETAS:
+        return xdg(CARPETAS[norm(nombre)])
+    r = os.path.abspath(os.path.expanduser(nombre))
+    if existe and not os.path.lexists(r):
+        raise Falta(f"No encuentro «{nombre}» en esta carpeta. Para buscarlo: di busca el archivo {nombre}")
+    return r
+
+
+def uno(f, *verbos):
+    r = f.resto(*verbos)
+    if not r:
+        raise Falta("¿Qué archivo? Escribe también su nombre.")
+    if len(r) > 1:
+        raise Falta("Solo puedo con un archivo a la vez. Si el nombre tiene espacios, ponlo entre comillas.")
+    return ruta(r[0])
+
+
+# ---- órdenes con datos ----
+def papelera(f):
+    a = uno(f, "borra|borrar|elimina|eliminar|tira|papelera")
+    if os.path.realpath(HOME).startswith(os.path.realpath(a)) or a in {xdg_o_nada(t) for t in CARPETAS.values()}:
+        raise Falta("Esa carpeta es demasiado importante para borrarla desde aquí.")
+    return ["gio", "trash", a]
+
+
+def xdg_o_nada(tipo):
+    try:
+        return xdg(tipo)
+    except Falta:
+        return None
+
+
+def paquete(f, *verbos):
+    r = [p.lower() for p in f.resto(*verbos)]
+    if len(r) != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9@._+-]*", r[0]):
+        raise Falta("Dime un solo programa, por ejemplo: di instala vlc")
+    return r[0]
+
+
+def abrir_web(f):
+    for o in f.orig:
+        if re.fullmatch(r"(https?://)?([\w-]+\.)+([a-zA-Z]{2,}|i2p)(:\d+)?([/?#]\S*)?", o) and not os.path.exists(o):
+            if re.search(r"\.i2p(/|$)", o):
+                return ["blackbox-i2p", "navegar", o if "://" in o else "http://" + o]
+            return ["firefox", o if "://" in o else "https://" + o]
+    return None
+
+
+def buscar_web(f):
+    m = re.match(r"(?:.*?\b(?:busca|buscar|buscame|googlea)\b)", f.txt)
+    n = len(m[0].split()) if m else 0
+    q = " ".join(f.orig[n:])
+    q = re.sub(r"(?i)^\s*(en|por)\s+(la\s+)?(internet|web|red|google|duckduckgo)\s*|\s*\b(en|por)\s+(la\s+)?(internet|web|google|duckduckgo)\s*$", "", q).strip()
+    if not q:
+        raise Falta("¿Qué busco? Por ejemplo: di busca en internet clima mañana")
+    return ["firefox", "https://duckduckgo.com/?q=" + quote_plus(q)]
+
+
+def buscar_archivo(f):
+    r = f.resto("busca|buscar|buscame|encuentra|encontrar|donde|esta|guarde")
+    if not r:
+        raise Falta("¿Qué archivo busco?")
+    limpio = re.sub(r"([\[\]*?\\])", r"\\\1", " ".join(r))
+    return ["find", f.carpeta() or HOME, "-iname", f"*{limpio}*", "-not", "-path", "*/.*"]
+
+
+def dos_rutas(orden):
+    def g(f):
+        # «copia A a B»: el destino va tras el último «a», «al» o «en»
+        corte = max((i for i, p in enumerate(f.pal) if p in ("a", "al", "en", "hacia")), default=0)
+        izq = [o for o, n in zip(f.orig[1:corte], f.pal[1:corte]) if n not in VACIAS]
+        der = [o for o, n in zip(f.orig[corte + 1:], f.pal[corte + 1:]) if n not in VACIAS]
+        if len(izq) != 1 or len(der) != 1:
+            raise Falta(f"Dímelo así: di {f.orig[0]} informe.pdf a Documentos")
+        return orden + [ruta(izq[0]), ruta(der[0], existe=False)]
+    return g
+
+
+def volumen(f):
+    n = f.numero()
+    if n is not None and not re.search(r"\b(sube|subir|baja|bajar)\b(?!.*\bal?\b)", f.txt):
+        return ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{n}%"]
+    signo = "-" if re.search(r"\b(baja|bajar|menos)\b", f.txt) else "+"
+    return ["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", f"{n or 10}%{signo}"]
+
+
+def brillo(f):
+    n = f.numero()
+    if n is not None and not re.search(r"\b(sube|subir|baja|bajar)\b(?!.*\bal?\b)", f.txt):
+        return ["brightnessctl", "set", f"{max(n, 5)}%"]
+    signo = "-" if re.search(r"\b(baja|bajar|menos)\b", f.txt) else "+"
+    return ["brightnessctl", "set", f"{n or 10}%{signo}"]
+
+
+def bateria(_):
+    b = sorted(glob.glob("/sys/class/power_supply/BAT*/capacity"))
+    if not b:
+        raise Falta("Este equipo no tiene batería, o no la detecto.")
+    return ["cat", b[0]]
+
+
+def teclado(f):
+    if re.search(r"\b(us|ingles|estados unidos|americano)\b", f.txt):
+        return ["setxkbmap", "us"]
+    if re.search(r"\b(latam|latino|latinoamericano|mexicano)\b", f.txt):
+        return ["setxkbmap", "latam"]
+    if re.search(r"\b(es|español|españa)\b", f.txt):
+        return ["setxkbmap", "es"]
+    raise Falta("¿Qué teclado? inglés, latino o español. Por ejemplo: di teclado en inglés")
+
+
+def crear_carpeta(f):
+    r = f.resto("crea|crear|haz|hacer|nueva")
+    if len(r) != 1:
+        raise Falta("Dime un nombre, entre comillas si lleva espacios: di crea la carpeta \"Mis notas\"")
+    return ["mkdir", "-p", os.path.abspath(os.path.expanduser(r[0]))]
+
+
+def cifrar(f):
+    a = uno(f, "cifra|cifrar|encripta|encriptar|contraseña|clave")
+    if os.path.isdir(a):
+        raise Falta("Solo cifro archivos, no carpetas. Para carpetas usa VeraCrypt: di abre veracrypt")
+    if os.path.lexists(a + ".age"):
+        raise Falta(f"Ya existe {a}.age")
+    return ["age", "-p", "-o", a + ".age", a]
+
+
+def descifrar(f):
+    a = uno(f, "descifra|descifrar|desencripta|desencriptar")
+    if not a.endswith(".age"):
+        raise Falta("Solo descifro archivos .age")
+    if os.path.lexists(a[:-4]):
+        raise Falta(f"Ya existe {a[:-4]}")
+    return ["age", "-d", "-o", a[:-4], a]
+
+
+def captura(_):
+    return ["maim", "-s", os.path.join(xdg("PICTURES"), time.strftime("captura-%Y%m%d-%H%M%S.png"))]
+
+
+# nombre: (palabras que lo identifican, orden, clase de ventana)
+APPS = [
+    (r"tor browser|navegador (de )?tor", ["torbrowser-launcher"], "Tor Browser"),
+    (r"firefox|navegador|internet explorer|chrome", ["firefox"], "firefox"),
+    (r"signal", ["signal-desktop"], "signal"),
+    (r"element|matrix", ["element-desktop"], "element"),
+    (r"dino|xmpp", ["dino"], "dino"),
+    (r"thunderbird|correos?|email|e-mail", ["thunderbird"], "thunderbird"),
+    (r"excel|calc|hoja de calculo", ["libreoffice", "--calc"], "libreoffice"),
+    (r"power ?point|impress|presentacion", ["libreoffice", "--impress"], "libreoffice"),
+    (r"word|writer|procesador de texto", ["libreoffice", "--writer"], "libreoffice"),
+    (r"libre ?office|office|ofimatica", ["libreoffice"], "libreoffice"),
+    (r"veracrypt", ["veracrypt"], "veracrypt"),
+    (r"kleopatra", ["kleopatra"], "kleopatra"),
+    (r"onion ?share", ["onionshare"], "onionshare"),
+    (r"thunar|gestor de archivos|explorador de archivos|mis archivos", ["thunar"], "thunar"),
+    (r"control(es)? de (sonido|volumen)|mezclador", ["pavucontrol"], "pavucontrol"),
+    (r"chat", ["signal-desktop"], "signal"),
+]
+VENTANA = {a[1][0] for a in APPS} | {"xdg-open"}
+
+
+def abrir(f):
+    w = abrir_web(f)
+    if w:
+        return w
+    for pat, orden, _ in APPS:
+        if re.search(r"\b(?:%s)\b" % pat, f.txt):
+            return orden
+    c = f.carpeta()
+    if c:
+        return ["thunar", c]
+    r = f.resto("abre|abrir|abreme|inicia|lanza|ejecuta")
+    if len(r) == 1 and os.path.isfile(r[0]):
+        return ["xdg-open", ruta(r[0])]
+    raise Falta("No sé qué abrir. Prueba: di abre firefox, di abre descargas o di abre informe.pdf")
+
+
+def cerrar(f):
+    for pat, _, clase in APPS:
+        if re.search(r"\b(?:%s)\b" % pat, f.txt):
+            return ["i3-msg", f'[class="(?i){clase}"] kill']
+    raise Falta("¿Qué programa cierro? Por ejemplo: di cierra firefox")
+
+
+def escanear(f):
+    c = f.carpeta()
+    if not c:
+        r = f.resto("escanea|escanear|analiza|analizar|revisa|busca|virus|antivirus|equipo|computadora|todo|tiene|tienen|si")
+        c = ruta(r[0]) if len(r) == 1 and os.path.exists(r[0]) else HOME
+    return ["blackbox-antivirus", "escanear", c]
+
+
+ENCENDER = r"\b(activa|activar|enciende|encender|prende|prender|conecta|conectar|usa|usar|pon|inicia)\b"
+APAGAR = r"\b(apaga|apagar|desactiva|desactivar|desconecta|desconectar|quita|deten|para)\b"
+ABRIR = r"\b(abre|abrir|abreme|inicia|lanza|ejecuta|ve|entra|navega|navegar)\b"
+BUSCAR = r"\b(busca|buscar|buscame|googlea)\b"
+WEB = r"\b(internet|web|google|duckduckgo|googlea)\b"
+RED = r"\b(wifi|wi-fi|internet|red|inalambrica)\b"
+
+# (patrones que deben aparecer todos, orden o función, nivel, explicación, ejemplo)
+# Gana la primera que encaje, así que van de lo más concreto a lo más general.
+REGLAS = [
+    ([r"\binstala(r)?\b", r"\b(blackbox|sistema|disco)\b"], ["sudo", "blackbox-install"], MOSTRAR,
+     "Instalar Blackbox BORRA el disco entero. Si estás seguro, escribe tú la orden", ""),
+    ([r"\b(formatea|formatear|borra|borrar|limpia)\b", r"\b(disco|usb|memoria|todo|particion)\b"], None, MOSTRAR,
+     "No borro discos ni todo de golpe: es demasiado fácil perder datos", ""),
+    # Tor e I2P
+    ([r"\btor\b", APAGAR], ["blackbox-tor", "off"], CAMBIA, "Apagar Tor: saldrás a internet con tu conexión normal", "apaga tor"),
+    ([r"\btor\b", r"\b(estado|activo|encendido|funciona|esta|estoy)\b"], ["blackbox-tor", "status"], VER, "Ver si Tor está encendido", "está activo tor"),
+    ([r"\b(navegador|browser)\b", r"\btor\b"], ["torbrowser-launcher"], VER, "Abrir Tor Browser", "abre el navegador tor"),
+    ([r"\btor\b", ENCENDER], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", "activa tor"),
+    ([r"\banonim[oa]\b", r"\b(navega|navegar|modo|ponme|conexion)\b"], ["blackbox-tor", "on"], CAMBIA, "Sacar todo el sistema por Tor", ""),
+    ([r"\.i2p\b"], abrir_web, VER, "Abrir un sitio de I2P", ""),
+    ([r"\bi2p\b", APAGAR], ["blackbox-i2p", "off"], CAMBIA, "Apagar I2P", "apaga i2p"),
+    ([r"\bi2p\b", r"\b(estado|activo|encendido|funciona|esta)\b"], ["blackbox-i2p", "estado"], VER, "Ver si I2P está conectado", ""),
+    ([r"\bi2p\b", ABRIR], ["blackbox-i2p", "navegar"], VER, "Abrir el navegador de I2P", "navega por i2p"),
+    ([r"\bi2p\b", ENCENDER], ["blackbox-i2p", "on"], CAMBIA, "Encender I2P", "activa i2p"),
+    # Seguridad
+    ([r"\b(actualiza|actualizar|descarga)\b", r"\b(antivirus|virus|firmas)\b"], ["blackbox-antivirus", "actualizar"], CAMBIA, "Descargar las firmas de virus", "actualiza el antivirus"),
+    ([r"\b(antivirus|virus|vigilancia)\b", APAGAR], ["blackbox-antivirus", "vigilar", "off"], CAMBIA, "Apagar la vigilancia en tiempo real", ""),
+    ([r"\b(antivirus|vigilancia)\b", ENCENDER], ["sudo", "blackbox-antivirus", "vigilar", "on"], CAMBIA, "Vigilar Descargas en tiempo real (usa cerca de 1,5 GB de RAM)", "activa el antivirus"),
+    ([r"\b(escanea|escanear|analiza|analizar)\b|\bvirus\b"], escanear, VER, "Buscar virus", "escanea descargas"),
+    ([r"\b(seguro|segura|seguridad|protecciones|proteccion|protegido|protegida)\b"], ["sudo", "blackbox-check"], VER, "Comprobar las protecciones", "comprueba la seguridad"),
+    ([r"\b(metadatos)\b"], lambda f: ["mat2", "--inplace", uno(f, "quita|quitar|limpia|limpiar|borra|borrar|elimina|metadatos")], CAMBIA, "Quitar los metadatos de un archivo (lo modifica)", "limpia los metadatos de foto.jpg"),
+    ([r"\b(descifra|descifrar|desencripta|desencriptar)\b"], descifrar, CAMBIA, "Descifrar un archivo .age", "descifra informe.pdf.age"),
+    ([r"\b(cifra|cifrar|encripta|encriptar)\b"], cifrar, CAMBIA, "Crear una copia cifrada con contraseña (el original se queda)", "cifra informe.pdf"),
+    ([r"\b(contraseña|clave|password)\b", r"\b(cambia|cambiar|pon|poner|nueva|crea|crear)\b"], ["passwd"], CAMBIA, "Cambiar tu contraseña", "cambia mi contraseña"),
+    ([r"\b(persistente|persistencia)\b", r"\b(crea|crear|activa|configura|haz)\b"], ["sudo", "blackbox-persist", "crear"], PELIGRO, "Crear una partición cifrada en el espacio libre de este USB", "crea el almacenamiento persistente"),
+    ([r"\b(persistente|persistencia)\b"], ["sudo", "blackbox-persist", "estado"], VER, "Ver el almacenamiento persistente", ""),
+    ([r"\b(bloquea|bloquear)\b"], ["loginctl", "lock-session"], VER, "Bloquear la pantalla", "bloquea la pantalla"),
+    # Buscar y archivos
+    ([BUSCAR, WEB], buscar_web, VER, "Buscar en DuckDuckGo", "busca en internet recetas de pan"),
+    ([r"\b(crea|crear|haz|nueva)\b", r"\b(carpeta|directorio)\b"], crear_carpeta, VER, "Crear una carpeta", "crea la carpeta notas"),
+    ([r"\b(busca|buscar|buscame|encuentra|encontrar)\b|\bdonde (esta|guarde)\b"], buscar_archivo, VER, "Buscar un archivo por su nombre", "busca el archivo informe"),
+    ([r"^(copia|copiar)\b"], dos_rutas(["cp", "-ri"]), CAMBIA, "Copiar", "copia informe.pdf a Documentos"),
+    ([r"^(mueve|mover)\b"], dos_rutas(["mv", "-i"]), CAMBIA, "Mover", "mueve informe.pdf a Documentos"),
+    ([r"\b(desinstala|desinstalar)\b"], lambda f: ["sudo", "pacman", "-Rs", paquete(f, "desinstala|desinstalar")], PELIGRO, "Desinstalar un programa", "desinstala vlc"),
+    ([r"^(borra|borrar|elimina|eliminar|tira)\b"], papelera, CAMBIA, "Mandar un archivo a la papelera", "borra notas.txt"),
+    # Pantalla, sonido y teclado
+    ([r"\bcaptura(r)?\b|\bpantallazo\b"], captura, VER, "Captura: marca con el ratón la zona o haz clic en una ventana", "haz una captura de pantalla"),
+    ([r"\b(volumen|sonido|audio)\b", r"\b(silencia|silenciar|mudo|quita|apaga|activa|enciende)\b"], ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], VER, "Silenciar o recuperar el sonido", "silencia el sonido"),
+    ([r"\b(volumen|sonido)\b", r"\b(sube|subir|baja|bajar|pon|poner|mas|menos)\b"], volumen, VER, "Cambiar el volumen", "sube el volumen"),
+    ([r"\bbrillo\b"], brillo, VER, "Cambiar el brillo", "baja el brillo"),
+    ([r"\bteclado\b"], teclado, VER, "Cambiar el idioma del teclado", "teclado en inglés"),
+    # Red
+    ([r"\b(mi|cual|direccion)\b", r"\bip\b"], ["ip", "-br", "address"], VER, "Ver la dirección de este equipo en la red", "cuál es mi ip"),
+    ([RED, APAGAR], ["nmcli", "radio", "wifi", "off"], CAMBIA, "Apagar el wifi", "apaga el wifi"),
+    ([r"\b(que|ver|muestra|lista|cuales)\b", r"\bredes\b"], ["nmcli", "device", "wifi", "list"], VER, "Ver las redes wifi cercanas", "qué redes hay"),
+    ([RED, r"\b(enciende|encender|prende|activa)\b"], ["nmcli", "radio", "wifi", "on"], VER, "Encender el wifi", "enciende el wifi"),
+    ([RED, r"\b(conecta|conectar|conectarme|conectame|configura|no|cambia|pon)\b"], ["nmtui"], VER, "Conectarse a una red", "conecta el wifi"),
+    # Equipo
+    ([r"\bbateria\b"], bateria, VER, "Ver la batería (en %)", "cuánta batería queda"),
+    ([r"\b(ram|memoria)\b"], ["free", "-h"], VER, "Ver la memoria RAM", "cuánta memoria uso"),
+    ([r"\b(espacio|disco|almacenamiento)\b"], ["df", "-h", "-x", "tmpfs", "-x", "devtmpfs"], VER, "Ver el espacio libre", "cuánto espacio queda"),
+    ([r"\b(usb|discos|memorias)\b"], ["lsblk", "-o", "NAME,SIZE,LABEL,MOUNTPOINTS"], VER, "Ver discos y memorias conectados", "qué discos hay"),
+    ([r"\b(procesos|lento|lenta|consume|consumiendo|rendimiento)\b"], ["btop"], VER, "Ver qué está usando el equipo (se sale con q)", "por qué va lento"),
+    ([r"\b(hora|fecha|dia es)\b"], ["date"], VER, "Ver fecha y hora", "qué hora es"),
+    ([r"\bcalendario\b"], ["cal"], VER, "Ver el calendario", "muestra el calendario"),
+    ([r"\b(actualiza|actualizar)\b", r"\b(sistema|equipo|todo|blackbox|programas)\b"], ["sudo", "pacman", "-Syu"], CAMBIA, "Actualizar el sistema", "actualiza el sistema"),
+    ([r"\b(instala|instalar|instalame)\b"], lambda f: ["sudo", "pacman", "-S", "--needed", paquete(f, "instala|instalar|instalame")], CAMBIA, "Instalar un programa", "instala vlc"),
+    ([r"\b(reinicia|reiniciar)\b"], ["systemctl", "reboot"], PELIGRO, "Reiniciar el equipo", "reinicia"),
+    ([r"\b(suspende|suspender|duerme|hiberna)\b"], ["systemctl", "suspend"], CAMBIA, "Suspender el equipo", "suspende"),
+    ([r"^(apaga|apagar|apagate)( (el|la|este|esta) (equipo|computadora|ordenador|pc|laptop|portatil|sistema|maquina)| todo)?( ya| ahora)?$"], ["systemctl", "poweroff"], PELIGRO, "Apagar el equipo", "apaga el equipo"),
+    # Programas y carpetas
+    ([r"\b(cierra|cerrar|cierrame)\b"], cerrar, VER, "Cerrar un programa", "cierra firefox"),
+    ([r"\b(que hay|lista|listar|muestra|ver|enseña)\b", r"\b(archivos|carpeta|descargas|documentos|imagenes|fotos|musica|videos|escritorio|aqui)\b"], lambda f: ["ls", "-lh", f.carpeta() or "."], VER, "Ver los archivos de una carpeta", "qué hay en descargas"),
+    ([r"\b(lee|leer|muestra|enseña)\b"], lambda f: ["less", uno(f, "lee|leer|muestra|enseña|contenido")], VER, "Leer un archivo de texto (se sale con q)", "lee notas.txt"),
+    ([ABRIR + r"|\b(escribir|escribe|manda|mandar|envia|enviar|leer|redactar|usar)\b"], abrir, VER, "Abrir un programa, una web, una carpeta o un archivo", "abre firefox"),
+]
+
+
+def entender(f):
+    for pats, orden, nivel, texto, _ in REGLAS:
+        if all(re.search(p, f.txt) for p in pats):
+            if nivel != VER and re.search(r"\b(no|nunca|jamas)\b", f.txt):
+                raise Falta("Veo un «no» en la frase, así que no toco nada.")
+            return (orden(f) if callable(orden) else orden), nivel, texto
+    return None
+
+
+def pregunta(t):
+    try:
+        return input(t).strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+
+
+def ayuda():
+    print("Escribe con tus palabras lo que quieres hacer. Por ejemplo:\n")
+    for *_, texto, ej in REGLAS:
+        if ej:
+            print(f"  \033[36m{ej:<40}\033[0m {texto}")
+    print("\nEntiende estas tareas, no cualquier frase. Funciona sin conexión.")
+
+
+def main(args):
+    seco = args[:1] == ["-n"]
+    args = args[1:] if seco else args
+    if len(args) == 1:  # di "conecta el wifi"
+        try:
+            args = shlex.split(args[0])
+        except ValueError:
+            args = args[0].split()
+    f = Frase(args)
+    if not f.pal or re.fullmatch(r"(-h|--help|ayuda|ayudame|que puedes hacer|que sabes hacer)", f.txt):
+        ayuda()
+        return 0
+    try:
+        r = entender(f)
+    except Falta as e:
+        print(e)
+        return 1
+    if not r:
+        print("No entiendo esa frase. Escribe «di ayuda» para ver lo que sé hacer.")
+        return 127
+    orden, nivel, texto = r
+    print(f"\033[1;36m{texto}\033[0m")
+    if orden:
+        print(f"  \033[2m$\033[0m {shlex.join(orden)}")
+    if nivel == MOSTRAR or seco:
+        return 0
+    if orden[:2] == ["sudo", "pacman"] and LIVE:
+        print("Aviso: estás en el USB, así que este cambio se pierde al apagar.")
+    if nivel == CAMBIA:
+        ok = pregunta("¿Lo hago? [S/n] ")
+        if ok is None or norm(ok) not in ("", "s", "si", "y"):
+            print("No he hecho nada.")
+            return 1
+    elif nivel == PELIGRO and norm(pregunta("Escribe SI para confirmar: ") or "") != "si":
+        print("No he hecho nada.")
+        return 1
+    try:
+        if orden[0] in VENTANA or orden[:2] == ["blackbox-i2p", "navegar"]:
+            subprocess.Popen(orden, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return 0
+        return subprocess.run(orden).returncode
+    except FileNotFoundError:
+        print(f"No está instalado: {orden[0]}")
+        return 127
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

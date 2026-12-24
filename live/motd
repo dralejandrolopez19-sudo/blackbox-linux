@@ -1,6 +1,8 @@
 
   BLACKBOX LINUX
 
+  Escribe lo que quieres hacer:  conecta el wifi · abre firefox · di ayuda
+
   Super+D  programas        Super+T  activar/apagar Tor en todo el sistema
   nmtui    conectar wifi    sudo blackbox-persist crear   guardar datos cifrados en el USB
   passwd   poner contraseña (ahora está vacía y sudo no la pide)

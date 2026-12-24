@@ -5,6 +5,7 @@ xorg-xrandr
 xorg-xsetroot
 xf86-input-libinput
 mesa
+intel-media-driver
 lightdm
 lightdm-gtk-greeter
 i3-wm

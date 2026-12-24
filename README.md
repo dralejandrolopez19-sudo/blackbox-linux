@@ -91,6 +91,20 @@ Guarda tu carpeta personal, comprueba la copia y borra las muy antiguas. No borr
 que haya en la memoria. Ten la memoria guardada aparte: si está siempre conectada, un virus
 o un ladrón se la llevan también. En el sistema instalado, autorízala antes (ver Protecciones).
 
+## Autorreparación
+
+- **Cada 10 minutos** se comprueban el cortafuegos, el bloqueo del modo Tor, las protecciones del
+  kernel y los servicios básicos. Lo que haya fallado se vuelve a poner en marcha, siempre con un aviso:
+  algo que se cae a menudo puede ser una avería o un ataque. Lo que detengas tú no se toca.
+- **Antes de cada actualización** se guarda una foto del sistema instalado (las 4 últimas). Para volver:
+  `deshaz la actualización`. Si no arranca, desde el USB: `sudo blackbox-reparar volver`.
+  También vuelven atrás la configuración y las contraseñas de usuario; tus archivos personales, no.
+- `repara los archivos del sistema` busca archivos dañados o cambiados y ofrece reinstalarlos.
+- **Cada mes** se comprueba el disco. Con un solo disco se detectan los errores, pero no se pueden arreglar.
+
+No repara hardware roto, no recupera tus archivos (para eso son las copias) y no limpia una intrusión:
+si sospechas de una, reinstala.
+
 ## Llave física (YubiKey y similares)
 
 Firefox ya las reconoce: añádela en los ajustes de seguridad de tu correo, banco o nube.

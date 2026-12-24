@@ -1,0 +1,8 @@
+[Unit]
+Description=Comprueba el disco en busca de errores
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/blackbox-reparar disco

@@ -293,6 +293,11 @@ REGLAS = [
     ([r"\b(copia|copias|respaldo|backup)\b", r"\b(restaura|restaurar|recupera|recuperar)\b"], ["blackbox-copia", "restaurar"], CAMBIA, "Recuperar la última copia en una carpeta nueva", "recupera la copia de seguridad"),
     ([r"\b(copias|respaldos)\b", r"\b(que|ver|lista|muestra|cuantas)\b"], ["blackbox-copia", "estado"], VER, "Ver las copias guardadas", "qué copias tengo"),
     ([r"\b(copia|respaldo|backup)\b", r"\b(seguridad|respaldo|backup)\b"], ["blackbox-copia", "hacer"], CAMBIA, "Guardar una copia cifrada de tus archivos en otra memoria", "haz una copia de seguridad"),
+    # Autorreparación
+    ([r"\b(que|historial|lista)\b", r"\b(reparado|reparaciones|arreglado)\b"], ["sudo", "blackbox-reparar", "historial"], VER, "Ver lo que el sistema ha reparado solo", "qué has reparado"),
+    ([r"\b(vuelve|volver|regresa|regresar|deshaz|deshacer|restaura|restaurar)\b", r"\b(atras|actualizacion|sistema|anterior)\b"], ["sudo", "blackbox-reparar", "volver"], CAMBIA, "Volver a una foto anterior del sistema (tus archivos no cambian)", "deshaz la actualización"),
+    ([r"\b(repara|reparar|reparate|arregla|arreglar)\b", r"\b(archivos|programas)\b"], ["sudo", "blackbox-reparar", "archivos"], VER, "Buscar archivos del sistema dañados y ofrecer reinstalarlos", "repara los archivos del sistema"),
+    ([r"\b(repara|reparar|reparate|arregla|arreglar)\b"], ["sudo", "blackbox-reparar", "revisar"], VER, "Revisar y arreglar protecciones y servicios caídos", "repara el sistema"),
     # Espionaje
     ([r"\b(camara|microfono)\b", r"\b(quien|estado|esta|estan|algun|alguien)\b"], ["blackbox-camara", "estado"], VER, "Ver si la cámara y el micrófono están activos y quién usa la cámara", "quién usa mi cámara"),
     ([r"\b(camara|microfono)\b", r"\b(bloquea|bloquear|tapa|silencia)\b|" + APAGAR], ["blackbox-camara", "off"], CAMBIA, "Bloquear la cámara y silenciar el micrófono", "bloquea la cámara"),

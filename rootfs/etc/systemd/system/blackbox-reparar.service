@@ -1,0 +1,8 @@
+[Unit]
+Description=Repara protecciones y servicios caídos
+
+[Service]
+Type=oneshot
+# El aviso ya sale en pantalla; un arreglo fallido no debe contar como otro servicio caído
+SuccessExitStatus=1
+ExecStart=/usr/local/bin/blackbox-reparar revisar

@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Guardando una foto del sistema por si hay que volver atrás...
+When = PreTransaction
+Exec = /usr/local/bin/blackbox-reparar foto auto

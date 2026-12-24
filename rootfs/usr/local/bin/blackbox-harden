@@ -76,7 +76,7 @@ else
 fi
 
 say "Activando servicios"
-units=(nftables apparmor auditd NetworkManager systemd-resolved systemd-timesyncd blackbox-usbguard-init usbguard blackbox-tor-arranque clamav-freshclam blackbox-vigilante.path)
+units=(nftables apparmor auditd NetworkManager systemd-resolved systemd-timesyncd blackbox-usbguard-init usbguard blackbox-tor-arranque clamav-freshclam blackbox-vigilante.path blackbox-reparar.timer blackbox-disco.timer)
 (( desktop )) && units+=(lightdm)
 systemctl enable "${units[@]}"
 # En chroot (instalador) /etc/resolv.conf está montado desde fuera

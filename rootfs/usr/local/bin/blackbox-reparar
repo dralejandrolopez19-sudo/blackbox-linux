@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Autorreparación de Blackbox. Uso: sudo blackbox-reparar
+#   revisar     arregla protecciones y servicios caídos (también corre sola cada 10 minutos)
+#   archivos    busca archivos del sistema dañados o cambiados y ofrece reinstalarlos
+#   volver      vuelve a una foto anterior del sistema (también desde el USB, si no arranca)
+#   foto        guarda una foto del sistema (se hace sola antes de cada actualización)
+#   historial   enseña lo que se ha reparado
+set -euo pipefail
+self=$(readlink -f "$0"); log=/var/log/blackbox-reparar.log; top=/run/blackbox-btrfs; guardar=4
+die() { echo "Error: $*" >&2; exit 1; }
+[[ ${1:-} =~ ^(revisar|archivos|volver|foto|historial|disco)$ ]] || { sed -n '2,7s/^# \?//p' "$self"; exit 1; }
+[[ $EUID -eq 0 ]] || die "ejecuta con sudo."
+vivo() { [[ -d /run/archiso ]]; }
+
+avisar() { # nunca se repara en silencio: algo que cae a menudo puede ser un ataque
+  local u id
+  echo "$*"; printf '%s  %s\n' "$(date '+%F %T')" "$*" >> "$log"; chmod 600 "$log"
+  while read -r id u _; do
+    [[ -S /run/user/$id/bus ]] || continue
+    runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" timeout 5 notify-send -u critical "Blackbox" "$*" 2>/dev/null || true
+  done < <(loginctl list-users --no-legend 2>/dev/null)
+}
+arreglar() { # descripción, comprobación, arreglo
+  eval "$2" &>/dev/null && return
+  eval "$3" &>/dev/null || true
+  if eval "$2" &>/dev/null; then avisar "Reparado: $1."; else avisar "NO se pudo reparar: $1. Escribe: comprueba la seguridad"; malo=1; fi
+}
+
+revisar() {
+  local u k v opt now servicios=(NetworkManager systemd-resolved) malo=0
+  vivo || servicios+=(auditd usbguard systemd-timesyncd)
+  # Primero el candado de Tor: si falta, el tráfico saldría sin Tor
+  [[ ! -e /run/blackbox-tor ]] || arreglar "bloqueo de red del modo Tor" "nft list table inet blackbox_tor" "nft -f /usr/share/blackbox/sys/tor.nft"
+  arreglar "cortafuegos" "nft list table inet blackbox" "nft -f /etc/nftables.conf"
+  [[ ! -e /run/blackbox-tor ]] || servicios+=(blackbox-tord)
+  for u in "${servicios[@]}"; do
+    # Solo si ha fallado: lo que alguien detuvo a propósito no se toca
+    arreglar "servicio $u" "! systemctl -q is-failed $u" "systemctl reset-failed $u; systemctl start $u; sleep 2"
+  done
+  while IFS='=' read -r k v; do
+    k=${k//[[:space:]]/}; v=${v//[[:space:]]/}; opt=${k#-}
+    [[ -n $k && $k != \#* ]] || continue
+    now=$(sysctl -n "$opt" 2>/dev/null) || continue
+    [[ $now == "$v" ]] || arreglar "protección del kernel $opt" "[[ \$(sysctl -n $opt) == '$v' ]]" "sysctl -qw $opt='$v'"
+  done < /etc/sysctl.d/90-blackbox.conf
+  if ! vivo && (( $(df --output=pcent / | tail -1 | tr -dc 0-9) >= 95 )); then
+    journalctl -q --vacuum-size=100M &>/dev/null || true
+    avisar "El disco está casi lleno. Borra archivos que no necesites."
+  fi
+  (( malo )) || echo "Revisión terminada."
+  return "$malo"
+}
+
+archivos() {
+  vivo && die "en el USB el sistema es de solo lectura; no hace falta."
+  local lista paq r
+  echo "Comparando los archivos del sistema con los originales. Tarda unos minutos..."
+  # Se ignoran la configuración (cambia a propósito) y las diferencias de fecha o permisos
+  lista=$(LC_ALL=C pacman -Qkk 2>&1 | grep -E '^warning: .*\((SHA256 checksum mismatch|Size mismatch|Symlink path mismatch|No such file or directory)\)' \
+    | grep -vE '^warning: [^:]+: /(etc|var|boot|efi)/|/usr/lib/os-release|/__pycache__/' | sort -u || true)
+  [[ -n $lista ]] || { echo "Todos los archivos están como deben."; return; }
+  sed 's/^warning: /  /' <<<"$lista"
+  mapfile -t paq < <(sed -E 's/^warning: ([^:]+): .*/\1/' <<<"$lista" | sort -u)
+  avisar "Archivos del sistema dañados o cambiados en: ${paq[*]}"
+  echo "Si tú no los has cambiado, puede ser un disco que falla o una intrusión."
+  read -rp "¿Reinstalo esos programas desde Arch? Escribe SI: " r
+  [[ $r == SI ]] || die "no he cambiado nada."
+  pacman -S --noconfirm -- "${paq[@]}"; avisar "Reinstalado: ${paq[*]}."
+}
+
+montar() { # raíz del disco Btrfs en $top y partición de arranque en $esp
+  local disco luks
+  mkdir -p "$top"; trap soltar EXIT
+  if vivo; then
+    luks=$(blkid -t PARTLABEL=blackbox -o device | head -1); [[ -n $luks ]] || die "no encuentro un Blackbox instalado."
+    [[ -e /dev/mapper/rescate ]] || cryptsetup open "$luks" rescate
+    mount -o subvolid=5 /dev/mapper/rescate "$top"
+    disco=$(lsblk -npro PKNAME "$luks" | head -1); esp=/run/blackbox-esp; mkdir -p "$esp"
+    mount -o umask=0077 "$(lsblk -nrpo NAME,PARTLABEL "$disco" | awk '$2=="ESP"{print $1; exit}')" "$esp"
+  else
+    esp=/efi; mount -o subvolid=5 "$(findmnt -nvo SOURCE /)" "$top"
+  fi
+}
+soltar() {
+  umount "$top" 2>/dev/null || true
+  if vivo; then umount /run/blackbox-esp 2>/dev/null || true; cryptsetup close rescate 2>/dev/null || true; fi
+}
+
+foto() {
+  # En el USB, en el instalador o sin Btrfs no hay nada que guardar
+  [[ $(findmnt -nro FSTYPE,FSROOT / 2>/dev/null) == "btrfs /@" ]] || { [[ ${1:-} == auto ]] || echo "Aquí no se pueden guardar fotos (o falta reiniciar tras volver a una)."; return 0; }
+  local n f viejas
+  n=$(date +%Y%m%d-%H%M%S); montar; f=$top/@fotos
+  [[ -d $f ]] || btrfs -q subvolume create "$f"; chmod 700 "$f"
+  # El arranque va en otra partición: se guarda junto a la foto
+  mkdir "$f/$n"; cp /efi/EFI/Linux/*.efi "$f/$n/"
+  btrfs -q subvolume snapshot -r "$top/@" "$f/$n/raiz"
+  mapfile -t viejas < <(find "$f" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r | tail -n +$((guardar + 1)))
+  for n in "${viejas[@]}"; do [[ ! -d $f/$n/raiz ]] || btrfs -q subvolume delete "$f/$n/raiz"; rm -rf "${f:?}/$n"; done
+  # El sistema que se apartó al volver atrás solo se borra cuando ya hay una foto nueva
+  for n in "$top"/@apartado-*; do [[ ! -d $n ]] || btrfs -q subvolume delete --recursive "$n" || true; done
+  echo "Foto del sistema guardada."
+}
+
+volver() {
+  local fotos i r n e
+  vivo || [[ $(findmnt -nro FSROOT /) == /@ ]] || die "reinicia antes: ya has vuelto a una foto."
+  montar
+  mapfile -t fotos < <(find "$top/@fotos" -mindepth 2 -maxdepth 2 -name raiz -printf '%h\n' 2>/dev/null | sort -r)
+  (( ${#fotos[@]} )) || die "todavía no hay ninguna foto."
+  echo "Fotos del sistema (tus archivos personales no cambian):"
+  for i in "${!fotos[@]}"; do n=${fotos[i]##*/}; echo "  $((i+1))) ${n:6:2}/${n:4:2}/${n:0:4} a las ${n:9:2}:${n:11:2}"; done
+  read -rp "¿A cuál vuelvo? [número] " r
+  [[ $r =~ ^[1-9]$ ]] && (( r <= ${#fotos[@]} )) || die "cancelado."
+  n=${fotos[r-1]}
+  echo "Volverán a su estado de entonces los programas, la configuración y las contraseñas de usuario."
+  read -rp "Escribe SI para continuar: " r; [[ $r == SI ]] || die "cancelado."
+  # Todo lo que puede fallar por falta de espacio, antes de tocar el sistema
+  for e in "$n"/*.efi; do cp "$e" "$esp/EFI/Linux/${e##*/}.nuevo"; done; sync
+  btrfs -q subvolume snapshot "$n/raiz" "$top/@nuevo"
+  rm -f "$top/@nuevo/var/lib/pacman/db.lck"   # la foto se hizo con pacman en marcha
+  mv "$top/@" "$top/@apartado-$(date +%Y%m%d-%H%M%S)"; mv "$top/@nuevo" "$top/@"
+  for e in "$n"/*.efi; do mv "$esp/EFI/Linux/${e##*/}.nuevo" "$esp/EFI/Linux/${e##*/}"; done; sync
+  avisar "Se ha vuelto a la foto ${n##*/}."
+  echo "Reinicia ahora. Cuando todo vaya bien, actualiza: una foto vieja no tiene los últimos parches."
+}
+
+disco() { # una vez al mes
+  [[ $(findmnt -nro FSTYPE /) == btrfs ]] || return 0
+  btrfs scrub start -B / >/dev/null || true
+  btrfs device stats --check / >/dev/null || avisar "El disco da errores. Haz una copia de seguridad hoy y cámbialo pronto."
+}
+historial() { if [[ -s $log ]]; then tail -n 40 "$log"; else echo "No ha hecho falta reparar nada."; fi; }
+"$@"

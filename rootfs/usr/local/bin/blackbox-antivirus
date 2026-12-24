@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Antivirus de Blackbox (ClamAV). Uso:
+#   blackbox-antivirus actualizar                    descarga las firmas de virus
+#   blackbox-antivirus escanear [--cuarentena] RUTA  analiza archivos o carpetas
+#   blackbox-antivirus vigilar on|off|estado         protege Descargas en tiempo real
+set -euo pipefail
+self=$(readlink -f "$0"); db=/var/lib/clamav; conf=/etc/clamav/blackbox-clamd.conf; alertas=/run/clamav/alertas
+die() { echo "Error: $*" >&2; exit 1; }
+root() { [[ $EUID -eq 0 ]] || exec sudo "$self" "$@"; }
+firmas() { compgen -G "$db/*.c[vl]d" >/dev/null || compgen -G "$db/*.hdb" >/dev/null; }
+
+configurar() { # usuario
+  local home d dirs=()
+  home=$(getent passwd "$1" | cut -d: -f6); [[ -d $home && $1 != root ]] || die "usuario no válido."
+  [[ $home != *[[:space:]]* ]] || die "ruta personal con espacios."
+  runuser -u "$1" -- env HOME="$home" LANG="${LANG:-es_MX.UTF-8}" xdg-user-dirs-update 2>/dev/null || true
+  for d in Descargas Downloads; do [[ -d $home/$d ]] && dirs+=("$home/$d"); done
+  (( ${#dirs[@]} )) || { d=$home/Descargas; install -d -o "$1" -g "$1" -m 700 "$d"; dirs=("$d"); }
+  { cat <<C
+User clamav
+LocalSocket /run/clamav/clamd.ctl
+LocalSocketMode 660
+LogSyslog yes
+ConcurrentDatabaseReload no
+VirusEvent /usr/local/bin/blackbox-antivirus evento
+OnAccessPrevention yes
+OnAccessExcludeUname clamav
+OnAccessMaxFileSize 100M
+C
+    printf 'OnAccessIncludePath %s\n' "${dirs[@]}"; } > "$conf"
+}
+
+case ${1:-} in
+  actualizar)
+    root "$@"; systemctl is-active -q clamav-freshclam && { systemctl restart clamav-freshclam; echo "Actualizando en segundo plano (journalctl -fu clamav-freshclam)."; exit; }
+    freshclam;;
+  escanear)
+    shift; opts=() pausa=0
+    while [[ ${1:-} == --* ]]; do case $1 in
+      --cuarentena) q=$HOME/.cuarentena; install -d -m 700 "$q"; opts+=(--move="$q");;
+      --pausa) pausa=1;; *) die "opción desconocida: $1";; esac; shift; done
+    firmas || die "faltan las firmas. Ejecuta antes: blackbox-antivirus actualizar"
+    (( $# )) || set -- "$HOME"
+    # Lo que la vigilancia ya bloqueó no se puede abrir, pero sí mover
+    previos=0
+    if [[ -r $alertas ]]; then while IFS= read -r f; do
+      [[ -f $f ]] || continue
+      for a in "$@"; do a=$(realpath -- "$a"); [[ $f == "$a" || $f == "$a"/* ]] || continue
+        if [[ -n ${q:-} ]]; then mv --backup=numbered -- "$f" "$q/" && chmod 400 "$q/${f##*/}" && echo "$f: a cuarentena"; else echo "$f: INFECTADO (bloqueado)"; fi
+        previos=1; break
+      done
+    done < <(sed 's/^[^ ]* en //' "$alertas" | sort -u); fi
+    r=0; clamscan -r -i --max-filesize=200M --max-scansize=400M "${opts[@]}" -- "$@" || r=$?
+    (( previos == 0 )) || r=1
+    case $r in 0) echo "Sin virus conocidos.";; 1) echo "¡ATENCIÓN! Se encontraron amenazas (arriba).";; *) echo "El análisis tuvo errores.";; esac
+    (( pausa )) && read -rp "Pulsa Intro para cerrar."
+    exit "$r";;
+  vigilar)
+    case ${2:-estado} in
+      on) root "$@"
+        u=${SUDO_USER:-}; [[ -n $u ]] || die "ejecútalo con sudo desde tu usuario."
+        firmas || die "faltan las firmas. Ejecuta antes: blackbox-antivirus actualizar"
+        (( $(awk '/MemTotal/{print $2}' /proc/meminfo) > 3500000 )) || echo "Aviso: usa cerca de 1,5 GB de RAM y este equipo tiene poca."
+        configurar "$u"; systemctl restart blackbox-clamd blackbox-vigilante
+        [[ -d /run/archiso ]] || systemctl enable -q blackbox-vigilante.path
+        echo "Vigilando: $(sed -n 's/^OnAccessIncludePath //p' "$conf" | xargs)";;
+      off) root "$@"; systemctl disable -q --now blackbox-vigilante.path; systemctl stop blackbox-vigilante blackbox-clamd; echo "Vigilancia apagada.";;
+      *) systemctl is-active blackbox-vigilante || true;;
+    esac;;
+  configurar) root "$@"; configurar "${2:?}";;
+  evento) echo "${CLAM_VIRUSEVENT_VIRUSNAME:-?} en ${CLAM_VIRUSEVENT_FILENAME:-un archivo}" >> "$alertas";;
+  avisos) # lo lanza i3: muestra las alertas en pantalla
+    tail -n0 -F "$alertas" 2>/dev/null | while IFS= read -r l; do notify-send -u critical "Virus bloqueado" "$l"; done;;
+  *) sed -n '2,5s/^# \?//p' "$self"; exit 1;;
+esac

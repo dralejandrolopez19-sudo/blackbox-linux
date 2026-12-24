@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Aplica la seguridad de Blackbox a un Arch Linux ya instalado.
+# Uso: blackbox-harden [--no-packages] [--no-desktop]
+set -euo pipefail
+pkgs=1 desktop=1
+for a in "$@"; do case $a in
+  --no-packages) pkgs=0;; --no-desktop) desktop=0;;
+  *) sed -n '2,3s/^# //p' "$0"; exit 1;;
+esac; done
+[[ $EUID -eq 0 ]] || { echo "Ejecuta con sudo."; exit 1; }
+[[ -f /etc/arch-release ]] || { echo "Esto solo funciona en Arch Linux."; exit 1; }
+
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+src=/usr/share/blackbox
+[[ -d $here/../../../../rootfs ]] && src=$(cd "$here/../../../.." && pwd)
+[[ -d $src/rootfs ]] || { echo "No encuentro los archivos de Blackbox en $src"; exit 1; }
+say() { printf '\e[1;36m==>\e[0m %s\n' "$*"; }
+
+if (( pkgs )); then
+  say "Instalando paquetes"
+  lists=("$src/packages"/{security,privacy}.txt)
+  (( desktop )) && lists+=("$src/packages/desktop.txt")
+  mapfile -t want < <(cat "${lists[@]}")
+  pacman -Syu --needed --noconfirm linux-hardened zram-generator networkmanager sudo "${want[@]}"
+fi
+
+backup=/var/backups/blackbox-$(date +%Y%m%d-%H%M%S)
+save() { [[ ! -e $1 ]] || { install -d -m 700 "$backup"; cp -a --parents "$1" "$backup"; }; }
+
+say "Copiando configuración (copias previas en $backup)"
+while IFS= read -r -d '' f; do
+  rel=${f#"$src/rootfs"}
+  (( desktop )) || [[ $rel != /etc/skel/* ]] || continue
+  case $rel in
+    /usr/local/bin/*|*/launch.sh) mode=755;;
+    /etc/sudoers.d/*) mode=440;;
+    /etc/audit/*) mode=640;;
+    *) mode=644;;
+  esac
+  cmp -s "$f" "$rel" || save "$rel"
+  install -D -m "$mode" "$f" "$rel"
+done < <(find "$src/rootfs" -type f -print0)
+visudo -cq
+
+if [[ $src != /usr/share/blackbox ]]; then
+  rm -rf /usr/share/blackbox; mkdir -p /usr/share/blackbox
+  cp -r "$src/rootfs" "$src/packages" "$src/rootfs/usr/share/blackbox/sys" /usr/share/blackbox/
+fi
+
+(( desktop )) && glib-compile-schemas /usr/share/glib-2.0/schemas
+cp --remove-destination "$src/rootfs/usr/share/blackbox/sys/os-release" /etc/os-release
+
+say "Ajustando cuentas y contraseñas"
+save /etc/login.defs; save /etc/pam.d/su; save /etc/pam.d/su-l; save /etc/security/faillock.conf
+sed -Ei 's/^UMASK\s.*/UMASK\t\t077/' /etc/login.defs
+sed -Ei 's/^#\s*(auth\s+required\s+pam_wheel\.so use_uid)/\1/' /etc/pam.d/su /etc/pam.d/su-l
+sed -Ei 's/^#?\s*deny = .*/deny = 5/; s/^#?\s*unlock_time = .*/unlock_time = 600/' /etc/security/faillock.conf
+
+say "Parámetros del kernel"
+params=$(<"$src/packages/cmdline")
+# Añade a la línea dada los parámetros que falten
+merge() { local line=$1 p; for p in $params; do [[ " $line " == *" ${p%%=*}="* || " $line " == *" $p "* ]] || line+=" $p"; done; echo "${line# }"; }
+if [[ -f /etc/kernel/cmdline ]]; then
+  save /etc/kernel/cmdline
+  new=$(merge "$(tr '\n' ' ' </etc/kernel/cmdline | sed 's/ *$//')"); echo "$new" > /etc/kernel/cmdline
+  mkinitcpio -P
+elif [[ -f /etc/default/grub ]]; then
+  save /etc/default/grub
+  cur=$(sed -nE 's/^GRUB_CMDLINE_LINUX="(.*)"$/\1/p' /etc/default/grub)
+  new=$(merge "$cur")
+  sed -Ei "s|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX=\"$new\"|" /etc/default/grub
+  grub-mkconfig -o /boot/grub/grub.cfg
+else
+  echo "No reconozco tu gestor de arranque. Usa el kernel linux-hardened y añade a mano:"
+  echo "  $params"
+fi
+
+say "Activando servicios"
+units=(nftables apparmor auditd NetworkManager systemd-resolved systemd-timesyncd blackbox-usbguard-init usbguard blackbox-tor-arranque clamav-freshclam blackbox-vigilante.path)
+(( desktop )) && units+=(lightdm)
+systemctl enable "${units[@]}"
+# En chroot (instalador) /etc/resolv.conf está montado desde fuera
+if ! systemd-detect-virt --chroot --quiet; then ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf; fi
+
+[[ -z ${SUDO_USER:-} ]] || /usr/local/bin/blackbox-antivirus configurar "$SUDO_USER"
+
+say "Listo. Reinicia y comprueba el resultado con: sudo blackbox-check"

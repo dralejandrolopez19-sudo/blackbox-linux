@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Instalador de Blackbox Linux. BORRA POR COMPLETO el disco elegido.
+# Cada pregunta puede responderse antes con una variable BLACKBOX_* (pruebas).
+set -euo pipefail
+src=/usr/share/blackbox
+say() { printf '\n\e[1;36m==>\e[0m %s\n' "$*"; }
+die() { printf '\e[31mError:\e[0m %s\n' "$*" >&2; exit 1; }
+ask() { # variable, pregunta, valor por defecto
+  local -n ref=$1; [[ -n ${ref:-} ]] && return
+  read -rp "$2${3:+ [$3]}: " ref; ref=${ref:-${3:-}}; [[ -n $ref ]] || die "Dato obligatorio"; }
+secret() {
+  local -n ref=$1; [[ -n ${ref:-} ]] && return; local again
+  while :; do
+    read -rsp "$2: " ref; echo; read -rsp "Repítela: " again; echo
+    (( ${#ref} >= $3 )) || { echo "Mínimo $3 caracteres."; continue; }
+    [[ $ref == "$again" ]] && return; echo "No coinciden."
+  done; }
+
+[[ $EUID -eq 0 ]] || die "Ejecuta: sudo blackbox-install"
+[[ -d /sys/firmware/efi ]] || die "Se necesita arrancar en modo UEFI."
+mountpoint -q /mnt && die "/mnt ya está en uso."
+curl -sfo /dev/null --max-time 20 https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db || die "Sin conexión. Conéctate con: nmtui"
+
+# La ISO prepara las claves de Arch solo tras sincronizar la hora; aquí no se espera
+if ! pacman-key --list-keys archlinux &>/dev/null; then
+  echo "Preparando las claves de Arch..."
+  pacman-key --init &>/dev/null && pacman-key --populate archlinux &>/dev/null || die "no se pudieron preparar las claves de Arch."
+fi
+
+lsblk -dpno NAME,SIZE,MODEL,TYPE | grep -E 'disk$' | grep -v zram
+ask BLACKBOX_DISK "Disco donde instalar (ej. /dev/nvme0n1)"
+[[ $(lsblk -dno TYPE "$BLACKBOX_DISK" 2>/dev/null) == disk ]] || die "$BLACKBOX_DISK no es un disco."
+[[ -z $(lsblk -no MOUNTPOINTS "$BLACKBOX_DISK" | tr -d ' \n') ]] || die "$BLACKBOX_DISK está en uso."
+ask BLACKBOX_HOST "Nombre del equipo" blackbox
+ask BLACKBOX_USER "Nombre de usuario"
+[[ $BLACKBOX_USER =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "Usa minúsculas, números, - o _."
+[[ $BLACKBOX_HOST =~ ^[A-Za-z0-9-]{1,63}$ ]] || die "Nombre de equipo no válido."
+ask BLACKBOX_KEYMAP "Teclado de consola (la-latin1, es, us)" la-latin1
+localectl list-keymaps | grep -qx -- "$BLACKBOX_KEYMAP" || die "Teclado desconocido."
+ask BLACKBOX_LOCALE "Idioma (es_MX, es_ES, es_AR...)" es_MX
+[[ -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]] || die "Idioma desconocido."
+ask BLACKBOX_TZ "Zona horaria (ej. America/Mexico_City)" UTC
+[[ -f /usr/share/zoneinfo/$BLACKBOX_TZ ]] || die "Zona horaria desconocida."
+secret BLACKBOX_LUKS_PASS "Frase para cifrar el disco (si la pierdes, no hay recuperación)" 12
+secret BLACKBOX_USER_PASS "Contraseña de $BLACKBOX_USER" 8
+
+say "Se BORRARÁ TODO en:"; lsblk -po NAME,SIZE,FSTYPE,LABEL,MODEL "$BLACKBOX_DISK"
+ask BLACKBOX_CONFIRM "Escribe $BLACKBOX_DISK para confirmar"
+[[ $BLACKBOX_CONFIRM == "$BLACKBOX_DISK" ]] || die "Cancelado; no se ha tocado nada."
+
+cleanup() { sync; gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true; pkill -f "gpg-agent --homedir /mnt" || true; sleep 1; umount -R /mnt 2>/dev/null || true; cryptsetup close root 2>/dev/null || true; }
+trap cleanup EXIT
+
+say "Particionando y cifrando"
+sgdisk --zap-all "$BLACKBOX_DISK"
+sgdisk -n1:0:+1G -t1:ef00 -c1:ESP -n2:0:0 -t2:8309 -c2:blackbox "$BLACKBOX_DISK"
+partprobe "$BLACKBOX_DISK"; udevadm settle
+p=$BLACKBOX_DISK; [[ $p =~ [0-9]$ ]] && p+=p
+esp=${p}1 luks=${p}2
+printf %s "$BLACKBOX_LUKS_PASS" | cryptsetup luksFormat --batch-mode --type luks2 --pbkdf argon2id --key-file - "$luks"
+printf %s "$BLACKBOX_LUKS_PASS" | cryptsetup open --key-file - "$luks" root
+mkfs.fat -F32 -n ESP "$esp"
+mkfs.btrfs -qf -L blackbox /dev/mapper/root
+mount /dev/mapper/root /mnt
+for s in @ @home @log @pkg; do btrfs -q subvolume create "/mnt/$s"; done
+umount /mnt
+o=noatime,compress=zstd
+mount -o "$o,subvol=@" /dev/mapper/root /mnt
+mount --mkdir -o "$o,nosuid,nodev,subvol=@home" /dev/mapper/root /mnt/home
+mount --mkdir -o "$o,nosuid,nodev,noexec,subvol=@log" /dev/mapper/root /mnt/var/log
+mount --mkdir -o "$o,nosuid,nodev,subvol=@pkg" /dev/mapper/root /mnt/var/cache/pacman/pkg
+mount --mkdir -o fmask=0077,dmask=0077,nosuid,nodev,noexec "$esp" /mnt/efi
+
+say "Descargando e instalando el sistema"
+# Configuración previa para que mkinitcpio ya la encuentre
+mkdir -p /mnt/etc
+echo "KEYMAP=$BLACKBOX_KEYMAP" > /mnt/etc/vconsole.conf
+mapfile -t pk < <(cat "$src"/packages/{base,security,privacy,desktop}.txt)
+pacstrap -K /mnt "${pk[@]}"
+genfstab -U /mnt >> /mnt/etc/fstab
+
+say "Configurando"
+run() { arch-chroot /mnt "$@"; }
+ln -sf "/usr/share/zoneinfo/$BLACKBOX_TZ" /mnt/etc/localtime
+sed -Ei "s/^#($BLACKBOX_LOCALE\.UTF-8 .*|en_US\.UTF-8 .*)/\1/" /mnt/etc/locale.gen
+run locale-gen
+echo "LANG=$BLACKBOX_LOCALE.UTF-8" > /mnt/etc/locale.conf
+echo "$BLACKBOX_HOST" > /mnt/etc/hostname
+case $BLACKBOX_KEYMAP in la-latin1) x=latam;; es) x=es;; us) x=us;; *) x=${BLACKBOX_KEYMAP%%-*};; esac
+mkdir -p /mnt/etc/X11/xorg.conf.d
+printf 'Section "InputClass"\n  Identifier "teclado"\n  MatchIsKeyboard "on"\n  Option "XkbLayout" "%s"\nEndSection\n' "$x" > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf
+
+cat > /mnt/etc/mkinitcpio.conf.d/blackbox.conf <<'C'
+HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)
+C
+cat > /mnt/etc/mkinitcpio.d/linux-hardened.preset <<'C'
+ALL_kver="/boot/vmlinuz-linux-hardened"
+PRESETS=('default' 'fallback')
+default_uki="/efi/EFI/Linux/blackbox.efi"
+fallback_uki="/efi/EFI/Linux/blackbox-fallback.efi"
+fallback_options="-S autodetect"
+C
+mkdir -p /mnt/etc/kernel /mnt/efi/EFI/Linux
+echo "rd.luks.name=$(blkid -s UUID -o value "$luks")=root root=/dev/mapper/root rootflags=subvol=@ rw quiet" > /mnt/etc/kernel/cmdline
+rm -f /mnt/boot/initramfs-*
+
+mkdir -p /mnt/usr/share/blackbox
+cp -r "$src/rootfs" "$src/packages" /mnt/usr/share/blackbox/
+run bash /usr/share/blackbox/rootfs/usr/local/bin/blackbox-harden --no-packages
+
+run bootctl install --esp-path=/efi
+printf 'timeout 3\neditor no\n' > /mnt/efi/loader/loader.conf
+run systemctl enable systemd-boot-update
+run useradd -m -G wheel -s /usr/bin/zsh "$BLACKBOX_USER"
+printf '%s:%s\n' "$BLACKBOX_USER" "$BLACKBOX_USER_PASS" | run chpasswd
+run passwd -l root
+run env LANG="$BLACKBOX_LOCALE.UTF-8" /usr/local/bin/blackbox-antivirus configurar "$BLACKBOX_USER"
+ln -sf /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
+sync
+say "Instalación terminada. Retira el USB y reinicia."

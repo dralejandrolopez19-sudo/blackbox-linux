@@ -1,0 +1,16 @@
+[global]
+font = JetBrains Mono 10
+frame_width = 2
+frame_color = "#35dbe6"
+offset = (18, 48)
+corner_radius = 0
+[urgency_low]
+background = "#10161c"
+foreground = "#d8dee3"
+[urgency_normal]
+background = "#10161c"
+foreground = "#d8dee3"
+[urgency_critical]
+background = "#10161c"
+foreground = "#ffffff"
+frame_color = "#e5534b"

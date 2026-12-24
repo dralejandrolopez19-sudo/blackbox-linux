@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+
+[Action]
+Description = Aplicando identidad de Blackbox Linux...
+When = PostTransaction
+Exec = /usr/bin/cp --remove-destination /usr/share/blackbox/sys/os-release /etc/os-release

@@ -1,0 +1,16 @@
+base
+linux-hardened
+linux-firmware
+intel-ucode
+amd-ucode
+mkinitcpio
+systemd-ukify
+cryptsetup
+btrfs-progs
+dosfstools
+efibootmgr
+zram-generator
+sudo
+nano
+man-db
+networkmanager

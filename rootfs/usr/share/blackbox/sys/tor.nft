@@ -1,0 +1,21 @@
+# Todo el tráfico sale por Tor o no sale. Si Tor se cae, no hay red.
+table inet blackbox_tor
+delete table inet blackbox_tor
+table inet blackbox_tor {
+	chain nat_out {
+		type nat hook output priority dstnat; policy accept;
+		meta skuid "tor" return
+		meta nfproto ipv4 udp dport 53 ip daddr != 127.0.0.0/8 redirect to :5353
+		meta nfproto ipv4 tcp dport 53 ip daddr != 127.0.0.0/8 redirect to :9040
+		ip daddr 127.0.0.0/8 return
+		meta nfproto ipv4 meta l4proto tcp redirect to :9040
+	}
+	chain out {
+		type filter hook output priority filter; policy drop;
+		meta skuid "tor" accept
+		ip daddr 127.0.0.0/8 accept
+		ip6 daddr ::1 accept
+		udp sport 68 udp dport 67 accept
+		reject
+	}
+}

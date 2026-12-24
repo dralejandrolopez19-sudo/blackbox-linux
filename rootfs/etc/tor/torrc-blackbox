@@ -1,0 +1,8 @@
+# Usado por "blackbox-tor on"
+User tor
+DataDirectory /var/lib/tor
+SocksPort 127.0.0.1:9050 IsolateDestAddr
+TransPort 127.0.0.1:9040 IsolateDestAddr
+DNSPort 127.0.0.1:5353
+VirtualAddrNetworkIPv4 10.192.0.0/10
+AutomapHostsOnResolve 1

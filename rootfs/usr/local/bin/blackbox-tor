@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Obliga a TODO el sistema a salir por Tor. Uso: blackbox-tor on|off|status|toggle
+set -euo pipefail
+active() { [[ -e /run/blackbox-tor ]]; }
+cmd=${1:-status}
+[[ $cmd != toggle ]] || { active && cmd=off || cmd=on; }
+if [[ $cmd == status ]]; then active && echo TOR || echo DIRECTO; exit; fi
+[[ $cmd == on || $cmd == off ]] || { sed -n '2s/^# //p' "$0"; exit 1; }
+[[ $EUID -eq 0 ]] || exec pkexec "$(readlink -f "$0")" "$cmd"
+drop=/run/systemd/resolved.conf.d/zz-blackbox-tor.conf
+if [[ $cmd == on ]]; then
+  nft -f /usr/share/blackbox/sys/tor.nft      # primero se corta la red, luego arranca Tor
+  touch /run/blackbox-tor
+  mkdir -p "${drop%/*}"
+  printf '[Resolve]\nDNS=\nDNS=127.0.0.1:5353\nFallbackDNS=\nDomains=~.\nDNSOverTLS=no\nDNSSEC=no\nCache=no\n' > "$drop"
+  systemctl restart --no-block blackbox-tord
+  systemctl restart systemd-resolved
+else
+  systemctl stop blackbox-tord
+  rm -f "$drop" /run/blackbox-tor
+  systemctl restart systemd-resolved
+  nft delete table inet blackbox_tor
+fi

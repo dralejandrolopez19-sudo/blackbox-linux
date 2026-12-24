@@ -1,0 +1,10 @@
+apparmor
+audit
+nftables
+usbguard
+sbctl
+arch-audit
+lynis
+bubblewrap
+keepassxc
+clamav

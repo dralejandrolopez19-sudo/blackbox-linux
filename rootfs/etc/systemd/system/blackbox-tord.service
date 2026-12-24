@@ -1,0 +1,20 @@
+[Unit]
+Description=Tor para todo el sistema
+After=network.target
+Conflicts=tor.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/bin/tor -f /etc/tor/torrc-blackbox --defaults-torrc /dev/null
+KillSignal=SIGINT
+Restart=always
+RestartSec=3
+LimitNOFILE=32768
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tor
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_KILL

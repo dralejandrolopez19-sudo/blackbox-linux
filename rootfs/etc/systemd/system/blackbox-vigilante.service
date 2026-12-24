@@ -1,0 +1,11 @@
+[Unit]
+Description=Antivirus en tiempo real para Descargas
+BindsTo=blackbox-clamd.service
+After=blackbox-clamd.service
+
+[Service]
+ExecStartPre=/bin/sh -c 'n=0; until [ -S /run/clamav/clamd.ctl ]; do n=$((n+1)); [ $n -lt 280 ] || exit 1; sleep 1; done'
+ExecStart=/usr/bin/clamonacc --foreground --fdpass --config-file=/etc/clamav/blackbox-clamd.conf
+TimeoutStartSec=300
+Restart=on-failure
+RestartSec=10

@@ -1,0 +1,133 @@
+# Blackbox Linux
+
+Distro de privacidad y seguridad basada en Arch Linux, con i3. Funciona desde un USB
+o instalada en el disco. No es un producto oficial de Arch Linux.
+
+## Empezar
+
+1. Graba la ISO en un USB de 8 GB o más, en modo imagen ("dd"):
+   balenaEtcher, Rufus en modo DD, o `sudo dd if=blackbox-*.iso of=/dev/sdX bs=4M oflag=sync`.
+   Esto borra el USB. Ventoy no sirve para la persistencia.
+2. Desactiva Secure Boot en la BIOS (la ISO no está firmada).
+3. Elige un modo al arrancar:
+
+| Modo | Guarda datos | Red |
+|---|---|---|
+| Sin rastro | No, todo vive en la RAM | Directa |
+| Persistencia cifrada | Sí, en el USB | Directa |
+| Sin rastro + Tor | No | Solo por Tor |
+| Persistencia + Tor | Sí, en el USB | Solo por Tor |
+
+## Almacenamiento persistente
+
+```
+sudo blackbox-persist crear    # usa el espacio libre del USB
+sudo blackbox-persist borrar   # destruye las claves
+```
+
+Reinicia y elige "Persistencia cifrada". Se conservan tu carpeta personal (chats,
+correo, claves, rclone, archivos) y las redes wifi. El sistema no se guarda: vuelve
+limpio en cada arranque, así que un virus en el sistema no sobrevive al reinicio.
+La frase también pasa a ser la contraseña de `sudo` y del bloqueo de pantalla.
+**Si la olvidas, no hay forma de recuperar los datos.**
+
+## Aplicaciones
+
+| Para | Programa | Notas |
+|---|---|---|
+| Chat cifrado | Signal, Element (Matrix), Dino (XMPP) | Signal exige un número de teléfono. En Dino activa OMEMO en cada chat |
+| Correo cifrado | Thunderbird | Crea tu clave en Configuración de cuenta > Cifrado de extremo a extremo |
+| Nube | rclone | Ver abajo |
+| Ofimática | LibreOffice en español | Abre Word, Excel y PowerPoint. Macros sin firmar y enlaces remotos bloqueados; borra tus datos personales al guardar |
+| Copias cifradas | restic | |
+| Contraseñas | KeePassXC | |
+| Archivos cifrados | VeraCrypt, age, Kleopatra | |
+| Navegar | Firefox reforzado, Tor Browser | Tor Browser se descarga la primera vez |
+| Compartir anónimamente | OnionShare | |
+| Quitar metadatos | Metadata Cleaner, `mat2` | |
+
+El correo solo va cifrado de extremo a extremo si la otra persona también usa OpenPGP.
+
+### rclone cifrado
+
+`rclone config`: crea primero tu nube (por ejemplo `drive`) y luego otro remoto de tipo
+**crypt** que apunte a `drive:blackbox`. Copia siempre al remoto crypt: el proveedor solo
+verá datos cifrados. En el mismo menú, "Set configuration password" protege tus accesos.
+
+## Antivirus
+
+```
+blackbox-antivirus actualizar       # hazlo primero
+blackbox-antivirus escanear ~/Descargas
+blackbox-antivirus vigilar on       # bloquea al abrir un archivo infectado en Descargas
+```
+
+También con clic derecho en Thunar: "Analizar con antivirus". `--cuarentena` mueve lo
+infectado a `~/.cuarentena`. En el disco, las firmas y la vigilancia se activan solas; en el
+USB hay que activarla porque usa cerca de 1,5 GB de RAM. Un antivirus solo reconoce virus
+ya conocidos: no abras archivos en los que no confías.
+
+## Modo Tor
+
+`Super+T`, un clic en `[TOR: OFF]` o `blackbox-tor on`. Todo el sistema sale por Tor o no
+sale: si Tor se cae, no hay red. UDP e IPv6 se bloquean, así que las llamadas no funcionan.
+En un sistema instalado, `sudo touch /etc/blackbox-tor-siempre` lo activa en cada arranque.
+
+## Instalar en el disco
+
+```
+nmtui                   # conectar a internet
+sudo blackbox-install   # BORRA el disco que elijas; UEFI obligatorio
+```
+
+O refuerza un Arch que ya tengas: `sudo ./rootfs/usr/local/bin/blackbox-harden`
+(`--no-desktop` para omitir i3). Guarda copias en `/var/backups/`, pero haz antes la tuya.
+No cifra un disco ya instalado.
+
+## Protecciones
+
+| Capa | Qué hace |
+|---|---|
+| Disco | LUKS2 con Argon2id |
+| Kernel | `linux-hardened`, lockdown, memoria borrada al liberarse, sysctl restrictivos |
+| Aplicaciones | AppArmor, namespaces cerrados a usuarios normales |
+| Red | Entrante bloqueado, DNS cifrado si es posible (Quad9), MAC aleatoria, nombre del equipo oculto |
+| USB (instalado) | Solo funcionan los conectados en el primer arranque y los que autorices |
+| Cuentas | Root bloqueado, `sudo` con registro, bloqueo tras 5 fallos |
+| Registro (instalado) | Auditoría de cambios en cuentas, sudo, PAM y cortafuegos |
+| Arranque (instalado) | Secure Boot con claves propias: `sudo blackbox-secureboot` |
+
+`sudo blackbox-check` comprueba que están activas.
+
+Autorizar un USB nuevo: `sudo usbguard list-devices --blocked` y luego
+`sudo usbguard allow-device NÚMERO -p`. Ten tu teclado USB conectado en el primer arranque.
+
+## Teclas (Super = tecla Windows)
+
+| Tecla | Acción | Tecla | Acción |
+|---|---|---|---|
+| Super+Enter | Terminal | Super+T | Activar o apagar Tor |
+| Super+D | Programas | Super+Escape | Bloquear |
+| Super+B | Firefox | Super+Shift+Q | Cerrar ventana |
+| Super+Shift+B | Tor Browser | Super+1…9 | Cambiar de escritorio |
+| Super+C | Signal | Super+F | Pantalla completa |
+| Super+O | LibreOffice | Super+N | Archivos |
+| Super+M | Correo | Super+Shift+E | Salir |
+
+## Límites: léelos
+
+- **Ningún sistema es infalible.** Este reduce riesgos; no protege de un equipo con
+  hardware manipulado, de una contraseña débil ni de instalar programas maliciosos.
+- **Tor no te oculta si te identificas.** Entrar en tu cuenta personal o en Signal, que
+  usa tu número, revela quién eres. Para navegar de forma anónima usa Tor Browser.
+- **No ha pasado una auditoría externa.** Si tu seguridad física depende de ello, usa Tails.
+- **X11** permite a un programa ver teclas y ventanas de otros. Sway (Wayland) lo evita.
+- **Firefox** pierde una de sus capas de aislamiento con los namespaces cerrados, y las
+  miniaturas de imágenes se abren sin la suya. Es el precio de cerrar esa vía de ataque al kernel.
+- **USB sin persistencia:** la contraseña está vacía. Ponla con `passwd`.
+- Las actualizaciones hechas en el USB no se conservan: genera una ISO nueva cada mes.
+  En el disco, `sudo pacman -Syu` cada semana.
+
+## Generar la ISO
+
+`sudo ./build.sh` en Arch, o en cualquier Linux con Docker. Queda en `out/`.

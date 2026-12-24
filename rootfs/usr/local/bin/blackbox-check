@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Comprueba que las protecciones están realmente activas.
+[[ $EUID -eq 0 ]] || { echo "Ejecuta: sudo blackbox-check"; exit 1; }
+bad=0
+ok()   { printf '  \e[32m[ OK ]\e[0m %s\n' "$1"; }
+fail() { printf '  \e[31m[FALLA]\e[0m %s\n' "$1"; bad=$((bad+1)); }
+warn() { printf '  \e[33m[AVISO]\e[0m %s\n' "$1"; }
+t() { local d=$1; shift; if "$@" &>/dev/null; then ok "$d"; else fail "$d"; fi; }
+has() { [[ $(cat "$2" 2>/dev/null) == *"$1"* ]]; }
+rootcrypt() { lsblk -nso TYPE "$(findmnt -nvo SOURCE /)" | grep -q crypt; }
+userns() { ! runuser -u nobody -- unshare -Ur true; }
+closed() { ! ss -Hltun | awk '{print $5}' | grep -Ev '^(127\.|\[::1\]|.*%lo:)' | grep -q .; }
+rootlocked() { [[ $(passwd -S root | awk '{print $2}') == L ]]; }
+
+echo "Kernel"
+t "Kernel linux-hardened en uso" grep -q hardened /proc/sys/kernel/osrelease
+t "AppArmor activo" has Y /sys/module/apparmor/parameters/enabled
+t "Namespaces cerrados a usuarios normales" userns
+t "Lockdown activo" grep -Eq '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown
+while IFS='=' read -r k v; do
+  k=$(tr -d ' ' <<<"$k"); v=$(tr -d ' ' <<<"$v"); opt=${k#-}
+  [[ -n $k && $k != \#* ]] || continue
+  now=$(sysctl -n "$opt" 2>/dev/null) || { [[ $k == -* ]] || fail "$opt no existe"; continue; }
+  [[ $now == "$v" ]] || fail "$opt = $now (se esperaba $v)"
+done < /etc/sysctl.d/90-blackbox.conf
+echo "Sistema"
+if [[ -d /run/archiso ]]; then live=1; ok "Modo en vivo: el sistema vive en la RAM"; else live=0; t "Disco raíz cifrado (LUKS)" rootcrypt; fi
+t "Cortafuegos cargado" nft list table inet blackbox
+(( live )) || t "Auditoría en marcha" systemctl is-active auditd
+(( live )) || t "USBGuard en marcha" systemctl is-active usbguard
+t "Cuenta root bloqueada" rootlocked
+if [[ -e /run/blackbox-tor ]]; then t "Modo Tor: reglas activas" nft list table inet blackbox_tor; else warn "Modo Tor apagado (blackbox-tor on)"; fi
+if closed; then ok "Ningún puerto escuchando hacia fuera"; else warn "Hay puertos escuchando (ss -ltunp); el cortafuegos los filtra"; fi
+if [[ $(bootctl status 2>/dev/null) == *"Secure Boot: enabled"* ]]; then ok "Secure Boot"; else warn "Secure Boot inactivo (ver blackbox-secureboot)"; fi
+failed=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+[[ -z $failed ]] && ok "Sin servicios fallidos" || fail "Servicios fallidos: $failed"
+if [[ $(systemctl is-active blackbox-vigilante) == active ]]; then ok "Antivirus vigilando Descargas"; else warn "Antivirus en tiempo real apagado (blackbox-antivirus vigilar on)"; fi
+echo "Paquetes con vulnerabilidades conocidas y ya corregidas"
+timeout 30 arch-audit -u 2>/dev/null || warn "arch-audit no pudo consultar (¿sin red?)"
+echo; (( bad == 0 )) && echo "Todo correcto." || echo "$bad comprobaciones fallidas."
+exit $(( bad > 0 ))

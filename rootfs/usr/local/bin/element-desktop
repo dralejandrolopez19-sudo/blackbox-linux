@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fuera de GNOME/KDE, Electron no detecta el llavero y guardaría las claves sin cifrar
+exec /usr/bin/element-desktop --password-store=gnome-libsecret "$@"

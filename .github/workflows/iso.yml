@@ -1,0 +1,31 @@
+# Genera la ISO en GitHub: pestaña Actions > "Generar ISO" > Run workflow.
+# También cada mes, para incluir las actualizaciones de seguridad de Arch.
+name: Generar ISO
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 3 * *"
+permissions:
+  contents: write
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar espacio
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - name: Compilar
+        run: sudo ./build.sh
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sudo chown -R "$USER" .
+          iso=$(ls blackbox-*.iso)
+          # GitHub admite como máximo 2 GB por archivo
+          split -b 1900M -d -a 1 "$iso" "$iso.parte"
+          tag="iso-$(date +%Y.%m.%d)-${{ github.run_number }}"
+          printf 'Descarga todas las partes y únelas:\n\nLinux/Mac: `cat %s.parte* > %s`\n\nWindows (cmd): `copy /b %s.parte0+%s.parte1 %s`\n\nComprueba el resultado con SHA256SUMS.\n' "$iso" "$iso" "$iso" "$iso" "$iso" > notas.md
+          gh release create "$tag" --title "Blackbox Linux $tag" --notes-file notas.md "$iso".parte* SHA256SUMS

@@ -1,0 +1,23 @@
+[Unit]
+Description=Motor antivirus (ClamAV)
+ConditionPathExists=/etc/clamav/blackbox-clamd.conf
+
+[Service]
+User=clamav
+Group=clamav
+RuntimeDirectory=clamav
+UMask=0022
+ExecStartPre=/usr/bin/touch /run/clamav/alertas
+ExecStart=/usr/bin/clamd --foreground --config-file=/etc/clamav/blackbox-clamd.conf
+TimeoutStartSec=300
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadWritePaths=/run/clamav
+ProtectKernelTunables=yes
+ProtectKernelModules=yes

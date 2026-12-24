@@ -1,0 +1,14 @@
+[Unit]
+Description=Modo Tor desde el arranque
+ConditionKernelCommandLine=|blackbox.tor
+ConditionPathExists=|/etc/blackbox-tor-siempre
+After=nftables.service systemd-resolved.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/blackbox-tor on
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=NetworkManager.service

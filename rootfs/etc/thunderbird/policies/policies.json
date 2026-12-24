@@ -1,0 +1,8 @@
+{ "policies": {
+  "DisableTelemetry": true, "NetworkPrediction": false, "OfferToSaveLogins": true,
+  "Preferences": {
+    "mailnews.message_display.disable_remote_image": { "Value": true, "Status": "default" },
+    "mailnews.display.html_as": { "Value": 3, "Status": "default" },
+    "mailnews.headers.showUserAgent": { "Value": false, "Status": "default" },
+    "javascript.enabled": { "Value": false, "Status": "default" }
+  } } }

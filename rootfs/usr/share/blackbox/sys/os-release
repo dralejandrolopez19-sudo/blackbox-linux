@@ -1,0 +1,6 @@
+NAME="Blackbox Linux"
+PRETTY_NAME="Blackbox Linux"
+ID=blackbox
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;69;208;224"

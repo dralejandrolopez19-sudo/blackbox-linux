@@ -1,0 +1,6 @@
+{
+  "logo": { "type": "file", "source": "~/.config/fastfetch/logo.txt", "color": { "1": "cyan" }, "padding": { "right": 4 } },
+  "display": { "color": { "keys": "cyan", "title": "cyan" } },
+  "modules": ["title", "separator", "os", "kernel", "uptime", "shell", "wm", "terminal", "cpu", "memory",
+    { "type": "command", "key": "Red", "text": "blackbox-tor status" }, "break", "colors"]
+}

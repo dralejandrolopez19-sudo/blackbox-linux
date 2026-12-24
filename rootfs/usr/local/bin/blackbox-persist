@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Almacenamiento persistente cifrado en el USB de Blackbox.
+# Uso: sudo blackbox-persist crear | borrar | estado
+set -euo pipefail
+label=BLACKBOX_DATA; map=blackbox-data; mnt=/persist; dev=/dev/disk/by-label/$label
+die() { echo "Error: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "ejecuta con sudo."
+[[ -d /run/archiso ]] || die "solo se usa arrancando desde el USB; el sistema instalado ya guarda todo cifrado."
+
+abrir() { # al arrancar con blackbox.persist
+  for _ in {1..20}; do [[ -e $dev ]] && break; sleep 0.5; done
+  [[ -e $dev ]] || { echo "No hay almacenamiento persistente: se continúa sin rastro."; exit 0; }
+  local pass n
+  for n in 1 2 3; do
+    pass=$(systemd-ask-password --timeout=0 "Frase del almacenamiento persistente ($n/3):")
+    printf %s "$pass" | cryptsetup open --key-file - "$dev" "$map" && break
+    [[ $n != 3 ]] || { echo "Frase incorrecta: se continúa sin rastro."; exit 0; }
+  done
+  mkdir -p "$mnt"; mount -o noatime,nosuid,nodev "/dev/mapper/$map" "$mnt"
+  mount --bind "$mnt/home" /home/live
+  mount --bind "$mnt/redes" /etc/NetworkManager/system-connections
+  # Firmas del antivirus, para no descargarlas en cada arranque
+  install -d -o clamav -g clamav "$mnt/clamav"; mount --bind "$mnt/clamav" /var/lib/clamav
+  # La misma frase protege sudo y el bloqueo de pantalla
+  printf 'live:%s\n' "$pass" | chpasswd
+}
+
+crear() {
+  [[ ! -e $dev ]] || die "ya existe."
+  local boot disk before part pass again
+  boot=$(findmnt -nro SOURCE /run/archiso/bootmnt) || die "no encuentro el USB de arranque."
+  disk=$(lsblk -npro PKNAME "$boot" | head -1); disk=${disk:-$boot}
+  [[ $(lsblk -dnro TYPE "$disk") == disk && $(lsblk -dnro RO "$disk") == 0 ]] || die "el medio de arranque no admite escritura."
+  echo "Se usará el espacio libre de este USB (no se borra lo demás):"; lsblk -o NAME,SIZE,MODEL "$disk"
+  while :; do
+    read -rsp "Frase nueva (12 caracteres o más): " pass; echo; read -rsp "Repítela: " again; echo
+    (( ${#pass} >= 12 )) && [[ $pass == "$again" ]] && break; echo "Demasiado corta o no coincide."
+  done
+  before=$(lsblk -nlpo NAME "$disk")
+  sfdisk --no-reread --force --relocate gpt-bak-std "$disk" >/dev/null 2>&1 || true
+  echo 'type=linux' | sfdisk --no-reread --force --append "$disk" >/dev/null 2>&1 || die "no queda espacio libre en el USB."
+  partx -u "$disk" 2>/dev/null || true; partx -a "$disk" 2>/dev/null || true; udevadm settle
+  part=$(comm -13 <(sort <<<"$before") <(lsblk -nlpo NAME "$disk" | sort) | head -1)
+  [[ -n $part ]] || die "el kernel no ve la partición nueva; reinicia y repite."
+  printf %s "$pass" | cryptsetup luksFormat --batch-mode --type luks2 --pbkdf argon2id --label "$label" --key-file - "$part"
+  printf %s "$pass" | cryptsetup open --key-file - "$part" "$map"
+  mkfs.ext4 -q "/dev/mapper/$map"
+  mkdir -p "$mnt"; mount "/dev/mapper/$map" "$mnt"
+  cp -a /home/live "$mnt/home"; install -d -m 700 "$mnt/redes"
+  cp -a /etc/NetworkManager/system-connections/. "$mnt/redes/"
+  umount "$mnt"; cryptsetup close "$map"
+  echo "Listo. Reinicia y elige «Persistencia cifrada» en el menú."
+}
+
+borrar() {
+  [[ -e $dev ]] || die "no hay almacenamiento persistente."
+  [[ ! -e /dev/mapper/$map ]] || die "está en uso: arranca en modo «Sin rastro» para borrarlo."
+  read -rp "Se perderán TODOS los datos guardados en $(readlink -f "$dev"). Escribe BORRAR: " r
+  [[ $r == BORRAR ]] || die "cancelado."
+  cryptsetup erase --batch-mode "$dev"; wipefs -aq "$(readlink -f "$dev")"
+  echo "Claves destruidas: los datos ya no se pueden descifrar."
+}
+case ${1:-} in
+  abrir|crear|borrar) "$1";;
+  estado) [[ -e /dev/mapper/$map ]] && df -h "$mnt" || { [[ -e $dev ]] && echo "Existe, pero está cerrado." || echo "No creado."; };;
+  *) sed -n '2,3s/^# //p' "$0"; exit 1;;
+esac

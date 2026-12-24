@@ -1,0 +1,16 @@
+[Unit]
+Description=Almacenamiento persistente cifrado
+ConditionKernelCommandLine=blackbox.persist
+After=systemd-udev-settle.service systemd-vconsole-setup.service
+Wants=systemd-udev-settle.service
+Before=NetworkManager.service display-manager.service getty@tty1.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+ExecStart=/usr/local/bin/blackbox-persist abrir
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

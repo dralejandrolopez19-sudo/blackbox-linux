@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Activa Secure Boot con claves propias. Antes hay que poner el firmware
+# en "Setup Mode" (borrar las claves de Secure Boot en la BIOS/UEFI).
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Ejecuta con sudo."; exit 1; }
+if [[ $(sbctl status --json | tr -d ' \n') != *'"setup_mode":true'* ]]; then
+  echo "El firmware no está en Setup Mode. Entra en la BIOS/UEFI, borra las claves"
+  echo "de Secure Boot y vuelve a ejecutar este comando."; exit 1
+fi
+[[ -d /var/lib/sbctl/keys ]] || sbctl create-keys
+# Firmar ANTES de registrar las claves. -s: sbctl vuelve a firmar en cada actualización
+for f in /efi/EFI/Linux/*.efi /efi/EFI/systemd/systemd-bootx64.efi /efi/EFI/BOOT/BOOTX64.EFI; do sbctl sign -s "$f"; done
+sbctl sign -s -o /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed /usr/lib/systemd/boot/efi/systemd-bootx64.efi
+sbctl enroll-keys --microsoft   # -m: evita inutilizar equipos con firmware firmado por Microsoft
+sbctl verify
+echo "Reinicia y activa Secure Boot en la BIOS/UEFI."

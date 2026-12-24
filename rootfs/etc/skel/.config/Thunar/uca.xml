@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action><icon>utilities-terminal</icon><name>Abrir terminal aquí</name><unique-id>1700000000000001-1</unique-id><command>alacritty --working-directory %f</command><description>Terminal en esta carpeta</description><patterns>*</patterns><startup-notify/><directories/></action>
+<action><icon>security-high</icon><name>Analizar con antivirus</name><unique-id>1700000000000002-2</unique-id><command>alacritty -e blackbox-antivirus escanear --pausa %F</command><description>Buscar virus con ClamAV</description><patterns>*</patterns><directories/><audio-files/><image-files/><other-files/><text-files/><video-files/></action>
+<action><icon>edit-clear</icon><name>Borrar metadatos</name><unique-id>1700000000000003-3</unique-id><command>mat2 --inplace %F</command><description>Quita autor, GPS y otros datos ocultos</description><patterns>*</patterns><audio-files/><image-files/><other-files/><video-files/></action>
+</actions>

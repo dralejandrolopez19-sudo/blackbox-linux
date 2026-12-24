@@ -1,0 +1,8 @@
+[Unit]
+Description=Activa el antivirus en cuanto hay firmas descargadas
+
+[Path]
+PathExistsGlob=/var/lib/clamav/main.c?d
+
+[Install]
+WantedBy=multi-user.target

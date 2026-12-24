@@ -1,0 +1,12 @@
+[Unit]
+Description=Autoriza los USB conectados en el primer arranque
+Before=usbguard.service
+ConditionPathExists=!/var/lib/blackbox/usbguard-listo
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/sh -ec 'udevadm settle -t 20 || true; usbguard generate-policy > /etc/usbguard/rules.conf; mkdir -p /var/lib/blackbox; touch /var/lib/blackbox/usbguard-listo'
+
+[Install]
+WantedBy=multi-user.target

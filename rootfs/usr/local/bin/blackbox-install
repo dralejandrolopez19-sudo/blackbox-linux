@@ -115,7 +115,7 @@ preguntar() {
     while ! localectl list-keymaps | grep -qx -- "${BLACKBOX_KEYMAP:--}"; do leer "Código del teclado (ej. fr, de, br-abnt2): " BLACKBOX_KEYMAP; done
   fi
   titulo "3 de 6 · País"
-  menu BLACKBOX_LOCALE "es_MX|México" "es_ES|España" "es_AR|Argentina" "es_CO|Colombia" "es_CL|Chile" "es_PE|Perú" "es_VE|Venezuela" "es_EC|Ecuador" "es_GT|Guatemala" "es_US|Estados Unidos (en español)" "otro|Otro"
+  menu BLACKBOX_LOCALE "es_DO|República Dominicana" "es_MX|México" "es_ES|España" "es_AR|Argentina" "es_BO|Bolivia" "es_CL|Chile" "es_CO|Colombia" "es_CR|Costa Rica" "es_CU|Cuba" "es_EC|Ecuador" "es_SV|El Salvador" "es_GT|Guatemala" "es_HN|Honduras" "es_NI|Nicaragua" "es_PA|Panamá" "es_PY|Paraguay" "es_PE|Perú" "es_PR|Puerto Rico" "es_UY|Uruguay" "es_VE|Venezuela" "es_US|Estados Unidos (en español)" "otro|Otro"
   if [[ $BLACKBOX_LOCALE == otro ]]; then
     BLACKBOX_LOCALE=''
     while [[ ! $BLACKBOX_LOCALE =~ ^[a-z]{2,3}_[A-Z]{2}$ || ! -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]]; do leer "Código de idioma y país (ej. es_UY, pt_BR): " BLACKBOX_LOCALE; done
@@ -123,7 +123,7 @@ preguntar() {
   if [[ -z ${BLACKBOX_TZ:-} ]]; then
     mapfile -t lista < <(awk -F'\t' -v p="${BLACKBOX_LOCALE#*_}" '$1==p{print $3"|"$3}' /usr/share/zoneinfo/zone.tab)
     if (( ${#lista[@]} > 1 )); then echo; echo "Tu zona horaria:"; fi
-    if (( ${#lista[@]} == 1 )); then BLACKBOX_TZ=${lista[0]%%|*}; else menu BLACKBOX_TZ "${lista[@]}" "UTC|UTC (hora universal)"; fi
+    if (( ${#lista[@]} == 1 )); then BLACKBOX_TZ=${lista[0]%%|*}; echo "Zona horaria: $BLACKBOX_TZ"; else menu BLACKBOX_TZ "${lista[@]}" "UTC|UTC (hora universal)"; fi
   fi
   titulo "4 de 6 · Tu usuario"
   pregunta BLACKBOX_USER "Nombre de usuario" "" '^[a-z_][a-z0-9_-]{0,30}$' "Empieza por letra y usa solo minúsculas sin acentos, números, - o _. Ejemplo: ana"

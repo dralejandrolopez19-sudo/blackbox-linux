@@ -140,7 +140,9 @@ run bash /usr/share/blackbox/rootfs/usr/local/bin/blackbox-harden --no-packages
 [[ $BLACKBOX_TOR == no ]] || touch /mnt/etc/blackbox-tor-siempre
 [[ ! -d /opt/tor-browser ]] || cp -a /opt/tor-browser /mnt/opt/
 
-run bootctl install --esp-path=/efi
+# Dentro del chroot no se registra solo en el firmware, y sin eso algunos equipos no arrancan del disco
+run bootctl install --esp-path=/efi --variables=yes || run bootctl install --esp-path=/efi
+efibootmgr 2>/dev/null | grep -q 'Linux Boot Manager' || echo "Aviso: el firmware no guardó la entrada de arranque. Si no arranca, elige este disco en el menú de arranque del equipo."
 printf 'timeout 3\neditor no\n' > /mnt/efi/loader/loader.conf
 run systemctl enable systemd-boot-update
 run useradd -m -G wheel -s /usr/bin/zsh "$BLACKBOX_USER"

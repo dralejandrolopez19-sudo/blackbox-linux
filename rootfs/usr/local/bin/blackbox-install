@@ -19,10 +19,16 @@ secret() {
 [[ $EUID -eq 0 ]] || die "Ejecuta: sudo blackbox-install"
 [[ -d /sys/firmware/efi ]] || die "Se necesita arrancar en modo UEFI."
 mountpoint -q /mnt && die "/mnt ya está en uso."
-curl -sfo /dev/null --max-time 20 https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db || die "Sin conexión. Conéctate con: nmtui"
+repo=/opt/blackbox-paquetes; pac=(); red=si
+if [[ ${BLACKBOX_OFFLINE:-no} == si ]] || ! curl -sfo /dev/null --max-time 20 https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db; then
+  red=no; [[ -e $repo/blackbox.db ]] || die "Sin conexión. Conéctate con: nmtui"
+  echo "Sin internet: se usarán los programas que trae el USB. Al terminar, actualiza en cuanto te conectes."
+  # Sus firmas se comprobaron al generar la ISO
+  conf=$(mktemp); printf '[options]\nArchitecture = auto\nSigLevel = Never\n[blackbox]\nServer = file://%s\n' "$repo" > "$conf"; pac=(-C "$conf")
+fi
 
 # La ISO prepara las claves de Arch solo tras sincronizar la hora; aquí no se espera
-if ! pacman-key --list-keys archlinux &>/dev/null; then
+if [[ $red == si ]] && ! pacman-key --list-keys archlinux &>/dev/null; then
   echo "Preparando las claves de Arch..."
   pacman-key --init &>/dev/null && pacman-key --populate archlinux &>/dev/null || die "no se pudieron preparar las claves de Arch."
 fi
@@ -73,12 +79,12 @@ mount --mkdir -o "$o,nosuid,nodev,noexec,subvol=@log" /dev/mapper/root /mnt/var/
 mount --mkdir -o "$o,nosuid,nodev,subvol=@pkg" /dev/mapper/root /mnt/var/cache/pacman/pkg
 mount --mkdir -o fmask=0077,dmask=0077,nosuid,nodev,noexec "$esp" /mnt/efi
 
-say "Descargando e instalando el sistema"
+say "Instalando el sistema"
 # Configuración previa para que mkinitcpio ya la encuentre
 mkdir -p /mnt/etc
 echo "KEYMAP=$BLACKBOX_KEYMAP" > /mnt/etc/vconsole.conf
-mapfile -t pk < <(cat "$src"/packages/{base,security,privacy,desktop}.txt)
-pacstrap -K /mnt "${pk[@]}"
+mapfile -t pk < <(cat "$src"/packages/{base,security,privacy,desktop,extras}.txt)
+pacstrap "${pac[@]}" -K /mnt "${pk[@]}"
 genfstab -U /mnt >> /mnt/etc/fstab
 
 say "Configurando"
@@ -123,3 +129,4 @@ run env LANG="$BLACKBOX_LOCALE.UTF-8" /usr/local/bin/blackbox-antivirus configur
 ln -sf /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
 sync
 say "Instalación terminada. Retira el USB y reinicia."
+[[ $red == si ]] || echo "Cuando tengas internet, actualiza: sudo pacman -Syu"

@@ -233,6 +233,14 @@ APPS = [
     (r"onion ?share", ["onionshare"], "onionshare"),
     (r"thunar|gestor de archivos|explorador de archivos|mis archivos", ["thunar"], "thunar"),
     (r"control(es)? de (sonido|volumen)|mezclador", ["pavucontrol"], "pavucontrol"),
+    (r"gimp|editor de (fotos?|imagenes)", ["gimp"], "gimp"),
+    (r"kdenlive|editor de videos?", ["kdenlive"], "kdenlive"),
+    (r"audacity|editor de (audio|sonido)", ["audacity"], "audacity"),
+    (r"xournal(pp)?|editor de pdf", ["xournalpp"], "xournalpp"),
+    (r"pdf ?arranger|organizador de pdf", ["pdfarranger"], "pdfarranger"),
+    (r"escaner", ["simple-scan"], "simple-scan"),
+    (r"calculadora", ["galculator"], "galculator"),
+    (r"gestor de discos|discos", ["gnome-disks"], "gnome-disks"),
     (r"chat", ["signal-desktop"], "signal"),
 ]
 VENTANA = {a[1][0] for a in APPS} | {"xdg-open"}

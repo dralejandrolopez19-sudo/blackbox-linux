@@ -19,7 +19,7 @@ say() { printf '\e[1;36m==>\e[0m %s\n' "$*"; }
 if (( pkgs )); then
   say "Instalando paquetes"
   lists=("$src/packages"/{security,privacy}.txt)
-  (( desktop )) && lists+=("$src/packages/desktop.txt")
+  (( desktop )) && lists+=("$src/packages"/{desktop,extras}.txt)
   mapfile -t want < <(cat "${lists[@]}")
   pacman -Syu --needed --noconfirm linux-hardened zram-generator networkmanager sudo "${want[@]}"
 fi

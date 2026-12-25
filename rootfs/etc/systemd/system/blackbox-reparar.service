@@ -1,5 +1,7 @@
 [Unit]
 Description=Repara protecciones y servicios caídos
+# Si el arranque va lento, no confundir el cortafuegos que aún carga con uno caído
+After=nftables.service
 
 [Service]
 Type=oneshot

@@ -33,6 +33,11 @@ cp -r rootfs/. "$a/"
 cp live/blackbox-persist.service "$a/etc/systemd/system/"
 # shellcheck source=live/tor-browser.sh
 source live/tor-browser.sh; tor_browser "$a" "$work/tb"
+# Copia de los paquetes para poder instalar en el disco sin internet; pacman comprueba sus firmas aquí
+chmod 711 "$work"; repo=$a/opt/blackbox-paquetes; mkdir -p "$repo" "$work/db"
+mapfile -t pk < <(cat packages/*.txt)
+pacman -Syw --noconfirm --noprogressbar --dbpath "$work/db" --cachedir "$repo" "${pk[@]}"
+rm -f "$repo"/*.sig; repo-add -q "$repo/blackbox.db.tar.gz" "$repo"/*.pkg.tar.*
 mkdir -p "$a/usr/share/blackbox"; cp -r rootfs packages "$a/usr/share/blackbox/"
 
 # Red: NetworkManager en lugar de networkd/iwd; sin cloud-init

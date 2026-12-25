@@ -5,7 +5,7 @@ o instalada en el disco. No es un producto oficial de Arch Linux.
 
 ## Empezar
 
-1. Graba la ISO en un USB de 8 GB o más, en modo imagen ("dd"):
+1. Graba la ISO en un USB de 8 GB (16 GB o más si quieres persistencia), en modo imagen ("dd"):
    balenaEtcher, Rufus en modo DD, o `sudo dd if=blackbox-*.iso of=/dev/sdX bs=4M oflag=sync`.
    Esto borra el USB. Ventoy no sirve para la persistencia.
 2. Desactiva Secure Boot en la BIOS (la ISO no está firmada).
@@ -44,6 +44,12 @@ La frase también pasa a ser la contraseña de `sudo` y del bloqueo de pantalla.
 | Archivos cifrados | VeraCrypt, age, Kleopatra | |
 | Navegar | Firefox reforzado, Tor Browser | Incluido, con la firma comprobada |
 | Compartir anónimamente | OnionShare | |
+| PDF | Papers (ver), Xournal++ (firmar y rellenar), PDF Arranger | Papers no tiene acceso a internet |
+| Video y sonido | mpv (ver), Kdenlive y Audacity (editar) | mpv no tiene acceso a internet |
+| Fotos | GIMP | |
+| ZIP, 7z y RAR | Engrampa | También con clic derecho en Thunar |
+| Memorias y discos | Discos de GNOME, GParted | Pueden borrar un disco entero: comprueba cuál eliges |
+| Escanear y leer texto | Simple Scan, Tesseract | |
 | Quitar metadatos | Metadata Cleaner, `mat2` | |
 
 El correo solo va cifrado de extremo a extremo si la otra persona también usa OpenPGP.
@@ -151,9 +157,11 @@ artificial: si no entiende una frase, lo dice.
 ## Instalar en el disco
 
 ```
-nmtui                   # conectar a internet
+nmtui                   # opcional: con internet instala las versiones más nuevas
 sudo blackbox-install   # BORRA el disco que elijas; UEFI obligatorio
 ```
+
+Sin internet usa los programas que trae el USB: actualiza con `sudo pacman -Syu` en cuanto te conectes.
 
 O refuerza un Arch que ya tengas: `sudo ./rootfs/usr/local/bin/blackbox-harden`
 (`--no-desktop` para omitir i3). Guarda copias en `/var/backups/`, pero haz antes la tuya.

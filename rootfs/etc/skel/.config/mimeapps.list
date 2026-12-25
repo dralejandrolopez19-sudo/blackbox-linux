@@ -1,0 +1,20 @@
+[Default Applications]
+application/pdf=org.gnome.Papers.desktop
+video/mp4=mpv.desktop
+video/x-matroska=mpv.desktop
+video/webm=mpv.desktop
+video/quicktime=mpv.desktop
+video/x-msvideo=mpv.desktop
+audio/mpeg=mpv.desktop
+audio/ogg=mpv.desktop
+audio/flac=mpv.desktop
+audio/x-wav=mpv.desktop
+audio/mp4=mpv.desktop
+image/jpeg=feh.desktop
+image/png=feh.desktop
+image/gif=feh.desktop
+image/webp=feh.desktop
+application/zip=engrampa.desktop
+application/x-7z-compressed=engrampa.desktop
+application/vnd.rar=engrampa.desktop
+application/x-compressed-tar=engrampa.desktop

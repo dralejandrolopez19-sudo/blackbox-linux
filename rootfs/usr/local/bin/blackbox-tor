@@ -67,7 +67,7 @@ P
       if mountpoint -q /persist; then install -m 600 "$conf" "$guardado"; fi
       puentes estado;;
   esac
-  if active; then systemctl restart --no-block blackbox-tord; echo "Tor se está reconectando."; else echo "Se usarán al encender el modo Tor."; fi
+  if active; then systemctl restart --no-block blackbox-tord; echo "Tor se está reconectando."; elif [[ $1 != quitar ]]; then echo "Se usarán al encender el modo Tor."; fi
 }
 
 drop=/run/systemd/resolved.conf.d/zz-blackbox-tor.conf

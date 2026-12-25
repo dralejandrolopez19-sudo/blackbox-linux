@@ -39,6 +39,7 @@ secreto() { # variable, texto, longitud mínima
 ver() { # enseña el avance de la instalación $1; Ctrl+C la cancela
   local p x='' t=$SECONDS hechos total linea
   trap 'printf "\n\nCancelando...\n"; kill -TERM -- "-$1" 2>/dev/null || true' INT
+  printf '\e[?7l'   # en una ventana estrecha, cortar la línea en vez de repetirla
   while kill -0 "$1" 2>/dev/null; do
     p=$(sed -n 's/^## PASO //p' "$log" | tail -n 1)
     if [[ -n $p && $p != "$x" ]]; then [[ -z $x ]] || printf '\r\e[K  %s✔%s %s\n' "$v" "$n" "$x"; x=$p; t=$SECONDS; fi
@@ -50,7 +51,7 @@ ver() { # enseña el avance de la instalación $1; Ctrl+C la cancela
     [[ -z $x ]] || printf '\r\e[K  %s…%s %s %s(%s)%s' "$c" "$n" "$x" "$g" "$linea" "$n"
     sleep 1 || true
   done
-  trap - INT
+  trap - INT; printf '\e[?7h'
   if grep -q '^## FIN$' "$log"; then
     printf '\r\e[K  %s✔%s %s\n\n%sBlackbox está instalado.%s\n' "$v" "$n" "$x" "$v" "$n"
     grep '^Aviso: ' "$log" || true

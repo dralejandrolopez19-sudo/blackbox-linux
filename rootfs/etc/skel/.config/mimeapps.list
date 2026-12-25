@@ -1,5 +1,5 @@
 [Default Applications]
-application/pdf=org.gnome.Papers.desktop
+application/pdf=atril.desktop
 video/mp4=mpv.desktop
 video/x-matroska=mpv.desktop
 video/webm=mpv.desktop

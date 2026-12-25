@@ -1,7 +1,7 @@
 # Un PDF o un video no necesitan internet: así no pueden avisar a nadie de que los has abierto
 abi <abi/4.0>,
 
-profile blackbox-papers /usr/bin/papers flags=(attach_disconnected) {
+profile blackbox-atril /usr/bin/atril flags=(attach_disconnected) {
   allow all,
   deny network inet,
   deny network inet6,

@@ -44,7 +44,7 @@ La frase también pasa a ser la contraseña de `sudo` y del bloqueo de pantalla.
 | Archivos cifrados | VeraCrypt, age, Kleopatra | |
 | Navegar | Firefox reforzado, Tor Browser | Incluido, con la firma comprobada |
 | Compartir anónimamente | OnionShare | |
-| PDF | Papers (ver), Xournal++ (firmar y rellenar), PDF Arranger | Papers no tiene acceso a internet |
+| PDF | Atril (ver), Xournal++ (firmar y rellenar), PDF Arranger | Atril no tiene acceso a internet |
 | Video y sonido | mpv (ver), Kdenlive y Audacity (editar) | mpv no tiene acceso a internet |
 | Fotos | GIMP | |
 | ZIP, 7z y RAR | Engrampa | También con clic derecho en Thunar |

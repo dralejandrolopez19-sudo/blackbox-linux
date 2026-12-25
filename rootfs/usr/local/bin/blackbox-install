@@ -218,9 +218,9 @@ sed -Ei "s/^#($BLACKBOX_LOCALE\.UTF-8 .*|en_US\.UTF-8 .*)/\1/" /mnt/etc/locale.g
 run locale-gen
 echo "LANG=$BLACKBOX_LOCALE.UTF-8" > /mnt/etc/locale.conf
 echo "$BLACKBOX_HOST" > /mnt/etc/hostname
-v=""; case $BLACKBOX_KEYMAP in la-latin1) x=latam;; es) x=es;; us) x=us v=altgr-intl;; *) x=${BLACKBOX_KEYMAP%%-*};; esac
+v="" y=latam; case $BLACKBOX_KEYMAP in la-latin1) x=latam y=us;; es) x=es;; us) x=us v=altgr-intl;; *) x=${BLACKBOX_KEYMAP%%-*};; esac
 mkdir -p /mnt/etc/X11/xorg.conf.d
-printf 'Section "InputClass"\n  Identifier "teclado"\n  MatchIsKeyboard "on"\n  Option "XkbLayout" "%s,latam"\n  Option "XkbVariant" "%s,"\n  Option "XkbOptions" "grp:alt_shift_toggle"\nEndSection\n' "$x" "$v" > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf
+printf 'Section "InputClass"\n  Identifier "teclado"\n  MatchIsKeyboard "on"\n  Option "XkbLayout" "%s,%s"\n  Option "XkbVariant" "%s,"\n  Option "XkbOptions" "grp:alt_shift_toggle"\nEndSection\n' "$x" "$y" "$v" > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf
 
 cat > /mnt/etc/mkinitcpio.conf.d/blackbox.conf <<'C'
 HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)

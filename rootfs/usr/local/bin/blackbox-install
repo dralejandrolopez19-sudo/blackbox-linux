@@ -18,6 +18,15 @@ secret() {
 
 [[ $EUID -eq 0 ]] || die "Ejecuta: sudo blackbox-install"
 [[ -d /sys/firmware/efi ]] || die "Se necesita arrancar en modo UEFI."
+log=/run/blackbox-install.log pid=/run/blackbox-install.pid
+ver() { # enseña lo que va haciendo la instalación; Ctrl+C la cancela
+  trap 'echo; echo "Cancelando..."; kill -TERM -- "-$1" 2>/dev/null || true' INT
+  while kill -0 "$1" 2>/dev/null; do tail -n +1 --pid="$1" -f "$log" || true; done
+}
+if [[ -z ${BLACKBOX_DETRAS:-} && -e $pid ]] && kill -0 "$(<"$pid")" 2>/dev/null; then
+  echo "La instalación sigue en marcha:"; ver "$(<"$pid")"; exit
+fi
+export -n BLACKBOX_LUKS_PASS BLACKBOX_USER_PASS   # que no las hereden los programas que se ejecutan
 mountpoint -q /mnt && die "/mnt ya está en uso."
 repo=/opt/blackbox-paquetes; pac=(); red=si
 if [[ ${BLACKBOX_OFFLINE:-no} == si ]] || ! curl -sfo /dev/null --max-time 20 https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db; then
@@ -55,6 +64,18 @@ secret BLACKBOX_USER_PASS "Contraseña de $BLACKBOX_USER" 8
 say "Se BORRARÁ TODO en:"; lsblk -po NAME,SIZE,FSTYPE,LABEL,MODEL "$BLACKBOX_DISK"
 ask BLACKBOX_CONFIRM "Escribe $BLACKBOX_DISK para confirmar"
 [[ $BLACKBOX_CONFIRM == "$BLACKBOX_DISK" ]] || die "Cancelado; no se ha tocado nada."
+
+# Se instala aparte de esta ventana: si se cierra, no se queda a medias
+if [[ -z ${BLACKBOX_DETRAS:-} ]]; then
+  echo "Si se cierra esta ventana, la instalación sigue. Para volver a verla: sudo blackbox-install"
+  export BLACKBOX_DETRAS=1 "${!BLACKBOX_@}"
+  [[ $red == si ]] || export BLACKBOX_OFFLINE=si
+  (umask 077; : > "$log")
+  setsid "$0" > "$log" 2>&1 < /dev/null & hijo=$!
+  echo "$hijo" > "$pid"
+  ver "$hijo"; rc=0; wait "$hijo" || rc=$?; rm -f "$pid"
+  exit "$rc"
+fi
 
 cleanup() { sync; gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true; pkill -f "gpg-agent --homedir /mnt" || true; sleep 1; umount -R /mnt 2>/dev/null || true; cryptsetup close root 2>/dev/null || true; }
 trap cleanup EXIT

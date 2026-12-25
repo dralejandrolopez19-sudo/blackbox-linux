@@ -7,4 +7,4 @@ Target = filesystem
 [Action]
 Description = Aplicando identidad de Blackbox Linux...
 When = PostTransaction
-Exec = /usr/bin/cp --remove-destination /usr/share/blackbox/sys/os-release /etc/os-release
+Exec = /bin/sh -c 'f=/usr/share/blackbox/sys/os-release; [ ! -e $f ] || cp --remove-destination $f /etc/os-release'

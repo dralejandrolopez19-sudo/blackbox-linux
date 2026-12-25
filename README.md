@@ -163,8 +163,11 @@ artificial: si no entiende una frase, lo dice.
 
 ```
 nmtui                   # opcional: con internet instala las versiones más nuevas
-sudo blackbox-install   # BORRA el disco que elijas; UEFI obligatorio. Si se cierra la ventana, repítelo para volver a verla
+sudo blackbox-install   # menús con números; UEFI obligatorio
 ```
+
+BORRA el disco que elijas, pero solo después de escribir `BORRAR` al final. Si se cierra la ventana, la instalación
+sigue: repite la orden para volver a verla.
 
 Sin internet usa los programas que trae el USB: actualiza con `sudo pacman -Syu` en cuanto te conectes.
 

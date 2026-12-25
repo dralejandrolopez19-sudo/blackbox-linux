@@ -3,84 +3,186 @@
 # Cada pregunta puede responderse antes con una variable BLACKBOX_* (pruebas).
 set -euo pipefail
 src=/usr/share/blackbox
-say() { printf '\n\e[1;36m==>\e[0m %s\n' "$*"; }
-die() { printf '\e[31mError:\e[0m %s\n' "$*" >&2; exit 1; }
-ask() { # variable, pregunta, valor por defecto
-  local -n ref=$1; [[ -n ${ref:-} ]] && return
-  read -rp "$2${3:+ [$3]}: " ref; ref=${ref:-${3:-}}; [[ -n $ref ]] || die "Dato obligatorio"; }
-secret() {
-  local -n ref=$1; [[ -n ${ref:-} ]] && return; local again
+log=/run/blackbox-install.log pid=/run/blackbox-install.pid
+c=$'\e[1;36m' v=$'\e[1;32m' r=$'\e[1;31m' g=$'\e[2m' n=$'\e[0m'
+die() { printf '%sError:%s %s\n' "$r" "$n" "$*" >&2; exit 1; }
+paso() { printf '\n## PASO %s\n' "$*"; }   # lo lee ver()
+titulo() { printf '\n%s── %s ──%s\n' "$c" "$*" "$n"; }
+leer() { read -rp "$1" "$2" || die "Cancelado; no se ha tocado nada."; }
+pregunta() { # variable, texto, valor por defecto, expresión válida, ayuda si no vale
+  local -n ref=$1
+  if [[ -n ${ref:-} ]]; then [[ $ref =~ $4 ]] || die "$1: $5"; return 0; fi
   while :; do
-    read -rsp "$2: " ref; echo; read -rsp "Repítela: " again; echo
-    (( ${#ref} >= $3 )) || { echo "Mínimo $3 caracteres."; continue; }
-    [[ $ref == "$again" ]] && return; echo "No coinciden."
+    leer "$2${3:+ [$3]}: " ref; ref=${ref:-$3}
+    [[ ! $ref =~ $4 ]] || return 0
+    echo "  $5"
+  done; }
+menu() { # variable, valor|texto ...  (Intro elige la primera)
+  local -n ref=$1; shift; [[ -z ${ref:-} ]] || return 0
+  local i o; for i in $(seq $#); do printf '  %s%2d%s  %s\n' "$c" "$i" "$n" "${!i#*|}"; done
+  while :; do
+    leer "Número [1]: " o; o=${o:-1}
+    if [[ $o =~ ^[0-9]{1,2}$ ]] && (( 10#$o >= 1 && 10#$o <= $# )); then o=$((10#$o)); ref=${!o%%|*}; return 0; fi
+    echo "  Escribe un número del 1 al $#."
+  done; }
+secreto() { # variable, texto, longitud mínima
+  local -n ref=$1; [[ -z ${ref:-} ]] || return 0; local x again
+  while :; do
+    read -rsp "$2: " x || die "Cancelado."; echo
+    (( ${#x} >= $3 )) || { echo "  Muy corta: mínimo $3 caracteres."; continue; }
+    [[ $x =~ ^[A-Za-z0-9\ ]+$ ]] || { echo "  Usa solo letras sin acentos ni ñ, números y espacios: así funciona con cualquier teclado al arrancar."; continue; }
+    read -rsp "Repítela: " again || die "Cancelado."; echo
+    [[ $x != "$again" ]] || { ref=$x; return 0; }
+    echo "  No coinciden. Otra vez."
   done; }
 
+ver() { # enseña el avance de la instalación $1; Ctrl+C la cancela
+  local p x='' t=$SECONDS hechos total linea
+  trap 'printf "\n\nCancelando...\n"; kill -TERM -- "-$1" 2>/dev/null || true' INT
+  while kill -0 "$1" 2>/dev/null; do
+    p=$(sed -n 's/^## PASO //p' "$log" | tail -n 1)
+    if [[ -n $p && $p != "$x" ]]; then [[ -z $x ]] || printf '\r\e[K  %s✔%s %s\n' "$v" "$n" "$x"; x=$p; t=$SECONDS; fi
+    linea="$(( (SECONDS - t) / 60 )) min"
+    if [[ $x == 2/* ]]; then
+      total=$(sed -nE 's/^[A-Za-z]+ \(([0-9]+)\).*/\1/p' "$log" | head -n 1); hechos=$(grep -cE '^(instalando|installing) ' "$log" || true)
+      [[ -z $total ]] || (( hechos > total )) || linea="$hechos de $total programas"
+    fi
+    [[ -z $x ]] || printf '\r\e[K  %s…%s %s %s(%s)%s' "$c" "$n" "$x" "$g" "$linea" "$n"
+    sleep 1 || true
+  done
+  trap - INT
+  if grep -q '^## FIN$' "$log"; then
+    printf '\r\e[K  %s✔%s %s\n\n%sBlackbox está instalado.%s\n' "$v" "$n" "$x" "$v" "$n"
+    grep '^Aviso: ' "$log" || true
+    echo "Al arrancar te pedirá la frase del disco y después tu contraseña."
+    echo "Cuando tengas internet, actualiza con: sudo pacman -Syu"
+    [[ -t 0 && -z ${BLACKBOX_SIN_REINICIO:-} ]] || return 0
+    while read -rsn1 -t 0.05; do :; done   # descarta lo tecleado durante la instalación
+    local o=''; read -rp "Pulsa Intro para reiniciar y retira el USB cuando se apague la pantalla (n = ahora no): " o || return 0
+    [[ $o == [nN]* ]] || systemctl reboot
+  else
+    printf '\n\n%sLa instalación no ha terminado.%s Últimas líneas:\n\n' "$r" "$n"; tail -n 15 "$log"
+    printf '\nRegistro completo: sudo less %s\nPara intentarlo otra vez: sudo blackbox-install\n' "$log"; return 1
+  fi; }
+
 [[ $EUID -eq 0 ]] || die "Ejecuta: sudo blackbox-install"
-[[ -d /sys/firmware/efi ]] || die "Se necesita arrancar en modo UEFI."
-log=/run/blackbox-install.log pid=/run/blackbox-install.pid
-ver() { # enseña lo que va haciendo la instalación; Ctrl+C la cancela
-  trap 'echo; echo "Cancelando..."; kill -TERM -- "-$1" 2>/dev/null || true' INT
-  while kill -0 "$1" 2>/dev/null; do tail -n +1 --pid="$1" -f "$log" || true; done
-}
 if [[ -z ${BLACKBOX_DETRAS:-} && -e $pid ]] && kill -0 "$(<"$pid")" 2>/dev/null; then
-  echo "La instalación sigue en marcha:"; ver "$(<"$pid")"; exit
+  echo "La instalación sigue en marcha:"; rc=0; ver "$(<"$pid")" || rc=$?; exit "$rc"
 fi
 export -n BLACKBOX_LUKS_PASS BLACKBOX_USER_PASS   # que no las hereden los programas que se ejecutan
-mountpoint -q /mnt && die "/mnt ya está en uso."
+[[ -d /run/archiso ]] || die "Se instala arrancando desde el USB de Blackbox."
+[[ -d /sys/firmware/efi ]] || die "Se necesita arrancar en modo UEFI."
+if mountpoint -q /mnt; then die "/mnt ya está en uso. Reinicia desde el USB y repite."; fi
+[[ ! -e /dev/mapper/root ]] || cryptsetup close root || die "Quedó un intento anterior a medias. Reinicia desde el USB y repite."
+
+if [[ -z ${BLACKBOX_DETRAS:-} ]]; then
+  printf '\n%sInstalar Blackbox Linux%s\nSon unas pocas preguntas. Pulsa Intro para aceptar lo que sale entre [corchetes].\nNo se borra nada hasta que lo confirmes al final. Ctrl+C para salir.\n' "$c" "$n"
+fi
 repo=/opt/blackbox-paquetes; pac=(); red=si
 if [[ ${BLACKBOX_OFFLINE:-no} == si ]] || ! curl -sfo /dev/null --max-time 20 https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db; then
   red=no; [[ -e $repo/blackbox.db ]] || die "Sin conexión. Conéctate con: nmtui"
-  echo "Sin internet: se usarán los programas que trae el USB. Al terminar, actualiza en cuanto te conectes."
+  [[ -n ${BLACKBOX_DETRAS:-} ]] || printf '%sSin internet: se usarán los programas que trae el USB.%s\n' "$g" "$n"
   # Sus firmas se comprobaron al generar la ISO
   conf=$(mktemp); printf '[options]\nArchitecture = auto\nSigLevel = Never\n[blackbox]\nServer = file://%s\n' "$repo" > "$conf"; pac=(-C "$conf")
 fi
 
-# La ISO prepara las claves de Arch solo tras sincronizar la hora; aquí no se espera
-if [[ $red == si ]] && ! pacman-key --list-keys archlinux &>/dev/null; then
-  echo "Preparando las claves de Arch..."
-  pacman-key --init &>/dev/null && pacman-key --populate archlinux &>/dev/null || die "no se pudieron preparar las claves de Arch."
+# Discos donde se puede instalar: ni el USB de arranque ni particiones especiales
+discos() {
+  local d t tam mod quita win usb
+  usb=$(lsblk -nspro NAME,TYPE "$(findmnt -nro SOURCE /run/archiso/bootmnt)" 2>/dev/null | awk '$2=="disk"{print $1}' || true)
+  while read -r d t; do
+    [[ $t == disk && ! $d =~ (zram|boot[0-9]$|rpmb|/fd|/sr) ]] || continue
+    if grep -qxF -- "$d" <<<"$usb"; then continue; fi
+    (( $(lsblk -bdno SIZE "$d") >= 20000000000 )) || continue
+    tam=$(lsblk -dno SIZE "$d" | xargs); mod=$(lsblk -dno MODEL "$d" | xargs)
+    quita=''; [[ $(lsblk -dno RM "$d" | xargs) == 0 && $(lsblk -dno TRAN "$d" | xargs) != usb ]] || quita=', EXTERNO'
+    win=''; if lsblk -no FSTYPE "$d" | grep -qiE 'ntfs|bitlocker'; then win=', tiene Windows'; fi
+    echo "$d|$tam  ${mod:-disco interno}  ($d$quita$win)"
+  done < <(lsblk -dnpo NAME,TYPE); }
+
+preguntar() {
+  local otra='' lista
+  titulo "1 de 6 · Disco"
+  mapfile -t lista < <(discos)
+  (( ${#lista[@]} )) || die "No encuentro ningún disco de 20 GB o más, aparte del USB de arranque."
+  echo "Todo lo que tenga el disco elegido se borrará al final."
+  menu BLACKBOX_DISK "${lista[@]}"
+  titulo "2 de 6 · Teclado"
+  menu BLACKBOX_KEYMAP "la-latin1|Español de Latinoamérica" "es|Español de España" "us|Inglés de Estados Unidos" "otro|Otro"
+  if [[ $BLACKBOX_KEYMAP == otro ]]; then
+    BLACKBOX_KEYMAP=''
+    while ! localectl list-keymaps | grep -qx -- "${BLACKBOX_KEYMAP:--}"; do leer "Código del teclado (ej. fr, de, br-abnt2): " BLACKBOX_KEYMAP; done
+  fi
+  titulo "3 de 6 · País"
+  menu BLACKBOX_LOCALE "es_MX|México" "es_ES|España" "es_AR|Argentina" "es_CO|Colombia" "es_CL|Chile" "es_PE|Perú" "es_VE|Venezuela" "es_EC|Ecuador" "es_GT|Guatemala" "es_US|Estados Unidos (en español)" "otro|Otro"
+  if [[ $BLACKBOX_LOCALE == otro ]]; then
+    BLACKBOX_LOCALE=''
+    while [[ ! $BLACKBOX_LOCALE =~ ^[a-z]{2,3}_[A-Z]{2}$ || ! -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]]; do leer "Código de idioma y país (ej. es_UY, pt_BR): " BLACKBOX_LOCALE; done
+  fi
+  if [[ -z ${BLACKBOX_TZ:-} ]]; then
+    mapfile -t lista < <(awk -F'\t' -v p="${BLACKBOX_LOCALE#*_}" '$1==p{print $3"|"$3}' /usr/share/zoneinfo/zone.tab)
+    if (( ${#lista[@]} > 1 )); then echo; echo "Tu zona horaria:"; fi
+    if (( ${#lista[@]} == 1 )); then BLACKBOX_TZ=${lista[0]%%|*}; else menu BLACKBOX_TZ "${lista[@]}" "UTC|UTC (hora universal)"; fi
+  fi
+  titulo "4 de 6 · Tu usuario"
+  pregunta BLACKBOX_USER "Nombre de usuario" "" '^[a-z_][a-z0-9_-]{0,30}$' "Empieza por letra y usa solo minúsculas sin acentos, números, - o _. Ejemplo: ana"
+  [[ $BLACKBOX_USER != root ]] || die "Elige otro nombre que no sea root."
+  pregunta BLACKBOX_HOST "Nombre del equipo" blackbox '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' "Usa solo letras sin acentos, números o guiones."
+  secreto BLACKBOX_USER_PASS "Contraseña para entrar (no se ve al escribir)" 8
+  titulo "5 de 6 · Frase del disco"
+  echo "Cifra el disco y se pide en cada arranque. Unas cuantas palabras sirven."
+  echo "Apúntala en papel: SI LA PIERDES, NADIE PUEDE RECUPERAR TUS ARCHIVOS."
+  secreto BLACKBOX_LUKS_PASS "Frase (12 o más, no se ve al escribir)" 12
+  titulo "6 de 6 · Tor"
+  menu BLACKBOX_TOR "no|Internet normal (puedes encender Tor cuando quieras)" "si|Todo por Tor desde el arranque: más privado, más lento y sin llamadas"
+}
+if [[ -z ${BLACKBOX_DETRAS:-} ]]; then
+  while :; do
+    preguntar
+    titulo "Revisa"
+    printf '  Disco:    %s  %s\n  Usuario:  %s en %s\n  Teclado:  %s\n  Idioma:   %s, %s\n  Tor:      %s\n' "$BLACKBOX_DISK" "$(lsblk -dno SIZE,MODEL "$BLACKBOX_DISK" 2>/dev/null | xargs)" "$BLACKBOX_USER" "$BLACKBOX_HOST" "$BLACKBOX_KEYMAP" "$BLACKBOX_LOCALE" "$BLACKBOX_TZ" "$BLACKBOX_TOR"
+    [[ -z ${BLACKBOX_CONFIRM:-} ]] || break
+    printf '\n%sSe BORRARÁ TODO lo que hay en %s:%s\n' "$r" "$BLACKBOX_DISK" "$n"; lsblk -po NAME,SIZE,FSTYPE,LABEL "$BLACKBOX_DISK"
+    leer "Escribe BORRAR para instalar, o pulsa Intro para cambiar las respuestas: " otra
+    if [[ ${otra^^} == BORRAR ]]; then BLACKBOX_CONFIRM=$BLACKBOX_DISK; break; fi
+    unset BLACKBOX_DISK BLACKBOX_KEYMAP BLACKBOX_LOCALE BLACKBOX_TZ BLACKBOX_USER BLACKBOX_HOST BLACKBOX_USER_PASS BLACKBOX_LUKS_PASS BLACKBOX_TOR
+  done
 fi
-
-lsblk -dpno NAME,SIZE,MODEL,TYPE | grep -E 'disk$' | grep -v zram
-ask BLACKBOX_DISK "Disco donde instalar (ej. /dev/nvme0n1)"
-[[ $(lsblk -dno TYPE "$BLACKBOX_DISK" 2>/dev/null) == disk ]] || die "$BLACKBOX_DISK no es un disco."
-[[ -z $(lsblk -no MOUNTPOINTS "$BLACKBOX_DISK" | tr -d ' \n') ]] || die "$BLACKBOX_DISK está en uso."
-ask BLACKBOX_HOST "Nombre del equipo" blackbox
-ask BLACKBOX_USER "Nombre de usuario"
-[[ $BLACKBOX_USER =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "Usa minúsculas, números, - o _."
-[[ $BLACKBOX_HOST =~ ^[A-Za-z0-9-]{1,63}$ ]] || die "Nombre de equipo no válido."
-ask BLACKBOX_KEYMAP "Teclado (us, la-latin1, es)" us
-localectl list-keymaps | grep -qx -- "$BLACKBOX_KEYMAP" || die "Teclado desconocido."
-ask BLACKBOX_LOCALE "Idioma (es_MX, es_ES, es_AR...)" es_MX
-[[ -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]] || die "Idioma desconocido."
-ask BLACKBOX_TZ "Zona horaria (ej. America/Mexico_City)" UTC
-[[ -f /usr/share/zoneinfo/$BLACKBOX_TZ ]] || die "Zona horaria desconocida."
-ask BLACKBOX_TOR "¿Todo por Tor desde el arranque? Más privado, pero más lento y sin llamadas (si/no)" no
-[[ $BLACKBOX_TOR =~ ^(si|no)$ ]] || die "Responde si o no."
-secret BLACKBOX_LUKS_PASS "Frase para cifrar el disco (si la pierdes, no hay recuperación)" 12
-secret BLACKBOX_USER_PASS "Contraseña de $BLACKBOX_USER" 8
-
-say "Se BORRARÁ TODO en:"; lsblk -po NAME,SIZE,FSTYPE,LABEL,MODEL "$BLACKBOX_DISK"
-ask BLACKBOX_CONFIRM "Escribe $BLACKBOX_DISK para confirmar"
+# Se comprueba todo otra vez: las respuestas también pueden venir de variables
 [[ $BLACKBOX_CONFIRM == "$BLACKBOX_DISK" ]] || die "Cancelado; no se ha tocado nada."
+[[ $(lsblk -dno TYPE "$BLACKBOX_DISK" 2>/dev/null) == disk ]] || die "$BLACKBOX_DISK no es un disco."
+[[ -z $(lsblk -no MOUNTPOINTS "$BLACKBOX_DISK" | tr -d ' \n') ]] || die "$BLACKBOX_DISK está en uso. Si lo abriste en el explorador de archivos, expúlsalo y repite."
+localectl list-keymaps | grep -qx -- "$BLACKBOX_KEYMAP" || die "Teclado desconocido."
+[[ -f /usr/share/i18n/locales/$BLACKBOX_LOCALE ]] || die "Idioma desconocido."
+[[ -f /usr/share/zoneinfo/$BLACKBOX_TZ ]] || die "Zona horaria desconocida."
+[[ $BLACKBOX_TOR =~ ^(si|no)$ ]] || die "Tor: si o no."
 
 # Se instala aparte de esta ventana: si se cierra, no se queda a medias
 if [[ -z ${BLACKBOX_DETRAS:-} ]]; then
-  echo "Si se cierra esta ventana, la instalación sigue. Para volver a verla: sudo blackbox-install"
+  titulo "Instalando"
+  echo "Tarda un buen rato. Ten el equipo enchufado y no saques el USB."
+  printf '%sSi se cierra esta ventana, la instalación sigue. Para volver a verla: sudo blackbox-install%s\n\n' "$g" "$n"
   export BLACKBOX_DETRAS=1 "${!BLACKBOX_@}"
   [[ $red == si ]] || export BLACKBOX_OFFLINE=si
   (umask 077; : > "$log")
-  setsid "$0" > "$log" 2>&1 < /dev/null & hijo=$!
+  setsid bash "$0" > "$log" 2>&1 < /dev/null & hijo=$!
   echo "$hijo" > "$pid"
-  ver "$hijo"; rc=0; wait "$hijo" || rc=$?; rm -f "$pid"
+  rc=0; ver "$hijo" || rc=$?; rm -f "$pid"
   exit "$rc"
 fi
 
-cleanup() { sync; gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true; pkill -f "gpg-agent --homedir /mnt" || true; sleep 1; umount -R /mnt 2>/dev/null || true; cryptsetup close root 2>/dev/null || true; }
+cleanup() {
+  sync; gpgconf --homedir /mnt/etc/pacman.d/gnupg --kill all 2>/dev/null || true; pkill -f "gpg-agent --homedir /mnt" || true; sleep 1
+  umount -R /mnt 2>/dev/null || true
+  local i; for i in 1 2 3 4 5; do [[ -e /dev/mapper/root ]] || break; cryptsetup close root 2>/dev/null || sleep 2; done; }
 trap cleanup EXIT
 
-say "Particionando y cifrando"
+# La ISO prepara las claves de Arch solo tras sincronizar la hora; aquí no se espera
+if [[ $red == si ]] && ! pacman-key --list-keys archlinux &>/dev/null; then
+  pacman-key --init &>/dev/null && pacman-key --populate archlinux &>/dev/null || die "no se pudieron preparar las claves de Arch."
+fi
+
+paso "1/4 Preparar y cifrar el disco"
 sgdisk --zap-all "$BLACKBOX_DISK"
 sgdisk -n1:0:+1G -t1:ef00 -c1:ESP -n2:0:0 -t2:8309 -c2:blackbox "$BLACKBOX_DISK"
 partprobe "$BLACKBOX_DISK"; udevadm settle
@@ -100,7 +202,7 @@ mount --mkdir -o "$o,nosuid,nodev,noexec,subvol=@log" /dev/mapper/root /mnt/var/
 mount --mkdir -o "$o,nosuid,nodev,subvol=@pkg" /dev/mapper/root /mnt/var/cache/pacman/pkg
 mount --mkdir -o fmask=0077,dmask=0077,nosuid,nodev,noexec "$esp" /mnt/efi
 
-say "Instalando el sistema"
+paso "2/4 Copiar los programas"
 # Configuración previa para que mkinitcpio ya la encuentre
 mkdir -p /mnt/etc
 echo "KEYMAP=$BLACKBOX_KEYMAP" > /mnt/etc/vconsole.conf
@@ -108,7 +210,7 @@ mapfile -t pk < <(cat "$src"/packages/{base,security,privacy,desktop,extras}.txt
 pacstrap "${pac[@]}" -K /mnt "${pk[@]}"
 genfstab -U /mnt >> /mnt/etc/fstab
 
-say "Configurando"
+paso "3/4 Configurar el sistema"
 run() { env -u SUDO_USER arch-chroot /mnt "$@"; }
 ln -sf "/usr/share/zoneinfo/$BLACKBOX_TZ" /mnt/etc/localtime
 sed -Ei "s/^#($BLACKBOX_LOCALE\.UTF-8 .*|en_US\.UTF-8 .*)/\1/" /mnt/etc/locale.gen
@@ -137,6 +239,7 @@ mkdir -p /mnt/usr/share/blackbox
 cp -r "$src/rootfs" "$src/packages" /mnt/usr/share/blackbox/
 run bash /usr/share/blackbox/rootfs/usr/local/bin/blackbox-harden --no-packages
 
+paso "4/4 Últimos ajustes"
 [[ $BLACKBOX_TOR == no ]] || touch /mnt/etc/blackbox-tor-siempre
 [[ ! -d /opt/tor-browser ]] || cp -a /opt/tor-browser /mnt/opt/
 
@@ -152,5 +255,4 @@ run passwd -l root
 run env LANG="$BLACKBOX_LOCALE.UTF-8" /usr/local/bin/blackbox-antivirus configurar "$BLACKBOX_USER"
 ln -sf /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
 sync
-say "Instalación terminada. Retira el USB y reinicia."
-[[ $red == si ]] || echo "Cuando tengas internet, actualiza: sudo pacman -Syu"
+echo "## FIN"

@@ -2,7 +2,7 @@
 Description=Modo Tor desde el arranque
 ConditionKernelCommandLine=|blackbox.tor
 ConditionPathExists=|/etc/blackbox-tor-siempre
-After=nftables.service systemd-resolved.service
+After=nftables.service systemd-resolved.service blackbox-persist.service
 Before=NetworkManager.service
 
 [Service]

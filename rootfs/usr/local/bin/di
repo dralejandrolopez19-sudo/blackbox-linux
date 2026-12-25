@@ -292,6 +292,12 @@ REGLAS = [
     ([r"\b(formatea|formatear|borra|borrar|limpia)\b", r"\b(disco|usb|memoria|todo|particion)\b"], None, MOSTRAR,
      "No borro discos ni todo de golpe: es demasiado fácil perder datos", ""),
     # Tor
+    ([r"\bpuentes?\b", r"\b(quita|quitar|borra|borrar|elimina|sin)\b"], ["blackbox-tor", "puentes", "quitar"], CAMBIA, "Que Tor se conecte sin puentes", "quita los puentes"),
+    ([r"\bpuentes?\b", r"\b(mis|propios|propio|mi)\b"], ["blackbox-tor", "puentes", "propios"], CAMBIA, "Poner tus propios puentes obfs4", "usa mis puentes"),
+    ([r"\bpuentes?\b", r"\b(estado|que|cuantos|tengo|hay)\b"], ["blackbox-tor", "puentes", "estado"], VER, "Ver si Tor usa puentes", "qué puentes tengo"),
+    ([r"\b(puentes?|obfs4)\b"], ["blackbox-tor", "puentes", "incluidos"], CAMBIA, "Usar puentes obfs4, para redes que bloquean Tor", "usa puentes"),
+    ([r"\b(nueva|cambia|cambiar|otra)\b", r"\b(identidad|circuito|circuitos)\b"], ["blackbox-tor", "identidad"], CAMBIA, "Pedir circuitos nuevos a Tor", "nueva identidad"),
+    ([r"\btor\b", r"\b(comprueba|comprobar|verifica|verificar|prueba|salgo)\b"], ["blackbox-tor", "comprobar"], VER, "Comprobar que sales por Tor", "comprueba tor"),
     ([r"\btor\b", APAGAR], ["blackbox-tor", "off"], CAMBIA, "Apagar Tor: saldrás a internet con tu conexión normal", "apaga tor"),
     ([r"\btor\b", r"\b(estado|activo|encendido|funciona|esta|estoy)\b"], ["blackbox-tor", "status"], VER, "Ver si Tor está encendido", "está activo tor"),
     ([r"\b(navegador|browser)\b", r"\btor\b"], ["torbrowser-launcher"], VER, "Abrir Tor Browser", "abre el navegador tor"),

@@ -136,6 +136,11 @@ En un sistema instalado, el archivo `/etc/blackbox-tor-siempre` decide si arranc
 - **Algunos bancos y webs bloquean Tor.** No lo apagues para eso si no quieres que sepan dónde estás.
 - **La hora del equipo debe ser correcta**: con Tor encendido no se puede ajustar por internet.
 - Quien da la conexión ve que usas Tor, aunque no qué haces. En algunos países es delicado.
+- **¿Tu red bloquea Tor?** `blackbox-tor puentes incluidos` usa los puentes obfs4 de Tor Browser. Esos son públicos y
+  también pueden estar bloqueados: pide otros a @GetBridgesBot en Telegram o en bridges.torproject.org y ponlos con
+  `blackbox-tor puentes propios`. Hazlo **antes** de encender Tor: el modo Tor del menú de arranque empieza sin puentes,
+  salvo con persistencia, que los recuerda. Snowflake y webtunnel solo funcionan dentro de Tor Browser.
+- `blackbox-tor comprobar` confirma que sales por Tor; `blackbox-tor identidad` pide circuitos nuevos.
 - `vigila tor` enseña los circuitos. Tor Browser usa el mismo Tor del sistema.
 
 ## Hablarle a la terminal

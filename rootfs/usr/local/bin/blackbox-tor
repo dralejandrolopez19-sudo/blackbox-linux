@@ -1,29 +1,95 @@
 #!/usr/bin/env bash
-# Obliga a TODO el sistema a salir por Tor. Uso: blackbox-tor on|off|status|toggle
+# Obliga a TODO el sistema a salir por Tor. Uso:
+#   blackbox-tor on|off|status|toggle
+#   blackbox-tor comprobar           pregunta a Tor Project si de verdad sales por Tor
+#   blackbox-tor identidad           circuitos nuevos: otra dirección para las conexiones siguientes
+#   blackbox-tor puentes incluidos   puentes obfs4 de Tor Browser, para redes que bloquean Tor
+#   blackbox-tor puentes propios     los que te dé @GetBridgesBot (Telegram) o bridges.torproject.org
+#   blackbox-tor puentes quitar|estado
 set -euo pipefail
 active() { [[ -e /run/blackbox-tor ]]; }
-cmd=${1:-status}
+die() { echo "Error: $*" >&2; exit 1; }
+cmd=${1:-status}; self=$(readlink -f "$0")
+tb=/opt/tor-browser/Browser; lyrebird=$tb/TorBrowser/Tor/PluggableTransports/lyrebird
+conf=/etc/tor/blackbox-puentes.conf; guardado=/persist/blackbox-puentes.conf
 [[ $cmd != toggle ]] || { active && cmd=off || cmd=on; }
-if [[ $cmd == status ]]; then
-  if ! active; then echo DIRECTO; elif systemctl -q is-active blackbox-tord; then echo TOR; else echo "TOR (conectando)"; fi; exit
-fi
-[[ $cmd == on || $cmd == off ]] || { sed -n '2s/^# //p' "$0"; exit 1; }
+case $cmd in
+  status)
+    if ! active; then echo DIRECTO; elif systemctl -q is-active blackbox-tord; then echo TOR; else echo "TOR (conectando)"; fi; exit;;
+  comprobar)
+    r=$(curl -fsS --max-time 40 https://check.torproject.org/api/ip 2>/dev/null) || die "no hay respuesta. Si Tor está conectando, espera un minuto y repite."
+    ip=$(sed -nE 's/.*"IP":"([^"]+)".*/\1/p' <<<"$r")
+    if [[ $r == *'"IsTor":true'* ]]; then echo "Sales por Tor. Las webs ven la dirección $ip, que no es la tuya."; else echo "NO sales por Tor. Las webs ven tu dirección: $ip"; exit 1; fi
+    exit;;
+  on|off) ;;
+  identidad) active || die "el modo Tor está apagado.";;
+  puentes) [[ ${2:-estado} =~ ^(incluidos|propios|quitar|estado)$ ]] || { sed -n '2,8s/^# \?//p' "$self"; exit 1; };;
+  *) sed -n '2,8s/^# \?//p' "$self"; exit 1;;
+esac
 if [[ $EUID -ne 0 ]]; then
-  self=$(readlink -f "$0")
-  sudo -n true 2>/dev/null && exec sudo -n "$self" "$cmd"   # USB sin contraseña o sudo reciente
+  sudo -n true 2>/dev/null && exec sudo -n "$self" "$cmd" "${@:2}"   # USB sin contraseña o sudo reciente
+  [[ $cmd != puentes && $cmd != identidad ]] || exec sudo "$self" "$cmd" "${@:2}"
   exec pkexec "$self" "$cmd"
 fi
+
+puentes() { # incluidos|propios|quitar|estado
+  local l lineas=() tmp
+  # Solo obfs4: usa direcciones IP. Snowflake y webtunnel necesitan DNS, que aquí solo existe cuando Tor ya ha conectado
+  local ip='([0-9]{1,3}(\.[0-9]{1,3}){3}|\[[0-9A-Fa-f:]+\])'
+  local valido="^obfs4 $ip:[0-9]{1,5} [0-9A-Fa-f]{40} cert=[A-Za-z0-9+/=]+ iat-mode=[012]\$"
+  case $1 in
+    estado)
+      if [[ -s $conf ]]; then echo "Puentes obfs4 puestos: $(grep -c '^Bridge ' "$conf")"; else echo "Sin puentes: Tor se conecta directamente."; fi; return;;
+    quitar) rm -f "$conf"; [[ ! -d /persist ]] || rm -f "$guardado"; echo "Puentes quitados.";;
+    *)
+      [[ -x $lyrebird ]] || die "falta el Tor Browser que trae la ISO de Blackbox ($lyrebird)."
+      if [[ $1 == incluidos ]]; then
+        mapfile -t lineas < <(python3 -I - "$tb/omni.ja" <<'P'
+import json, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+print(*json.loads(z.read("chrome/toolkit/content/global/pt_config.json"))["bridges"]["obfs4"], sep="\n")
+P
+        )
+      else
+        echo "Pega tus puentes obfs4, uno por línea. Al terminar, pulsa Intro en una línea vacía:"
+        while IFS= read -r l && [[ -n ${l//[[:space:]]/} ]]; do lineas+=("$l"); done
+      fi
+      tmp=$(mktemp)
+      printf 'UseBridges 1\nClientTransportPlugin obfs4 exec %s\n' "$lyrebird" > "$tmp"
+      for l in "${lineas[@]}"; do
+        l=$(sed -E 's/^[[:space:]]*(Bridge[[:space:]]+)?//; s/[[:space:]]+/ /g; s/ $//' <<<"$l")
+        [[ $l =~ $valido ]] || { rm -f "$tmp"; die "esta línea no es un puente obfs4 válido; no he cambiado nada: $l"; }
+        echo "Bridge $l" >> "$tmp"
+      done
+      grep -q '^Bridge ' "$tmp" || { rm -f "$tmp"; die "no hay ningún puente; no he cambiado nada."; }
+      install -o root -g tor -m 640 "$tmp" "$conf"; rm -f "$tmp"
+      # Con persistencia se recuerdan en el siguiente arranque
+      if mountpoint -q /persist; then install -m 600 "$conf" "$guardado"; fi
+      puentes estado;;
+  esac
+  if active; then systemctl restart --no-block blackbox-tord; echo "Tor se está reconectando."; else echo "Se usarán al encender el modo Tor."; fi
+}
+
 drop=/run/systemd/resolved.conf.d/zz-blackbox-tor.conf
-if [[ $cmd == on ]]; then
-  nft -f /usr/share/blackbox/sys/tor.nft      # primero se corta la red, luego arranca Tor
-  touch /run/blackbox-tor
-  mkdir -p "${drop%/*}"
-  printf '[Resolve]\nDNS=\nDNS=127.0.0.1:5353\nFallbackDNS=\nDomains=~.\nDNSOverTLS=no\nDNSSEC=no\nCache=no\n' > "$drop"
-  systemctl restart --no-block blackbox-tord
-  systemctl restart systemd-resolved
-else
-  systemctl stop blackbox-tord
-  rm -f "$drop" /run/blackbox-tor
-  systemctl restart systemd-resolved
-  nft delete table inet blackbox_tor
-fi
+case $cmd in
+  puentes) puentes "${2:-estado}";;
+  identidad)
+    python3 -I -c 'from stem.control import Controller
+with Controller.from_socket_file("/run/blackbox-tord/control") as c:
+    c.authenticate(); c.signal("NEWNYM")' 2>/dev/null || die "Tor todavía no responde. Espera a que conecte."
+    echo "Hecho. Lo que ya estaba abierto sigue igual: cierra y vuelve a abrir tus programas.";;
+  on)
+    if [[ -s $guardado && ! -e $conf ]]; then install -o root -g tor -m 640 "$guardado" "$conf"; fi
+    nft -f /usr/share/blackbox/sys/tor.nft      # primero se corta la red, luego arranca Tor
+    touch /run/blackbox-tor
+    mkdir -p "${drop%/*}"
+    printf '[Resolve]\nDNS=\nDNS=127.0.0.1:5353\nFallbackDNS=\nDomains=~.\nDNSOverTLS=no\nDNSSEC=no\nCache=no\n' > "$drop"
+    systemctl restart --no-block blackbox-tord
+    systemctl restart systemd-resolved;;
+  off)
+    systemctl stop blackbox-tord
+    systemctl reset-failed blackbox-tord 2>/dev/null || true   # pararlo mientras conecta no es una avería
+    rm -f "$drop" /run/blackbox-tor
+    systemctl restart systemd-resolved
+    nft delete table inet blackbox_tor;;
+esac

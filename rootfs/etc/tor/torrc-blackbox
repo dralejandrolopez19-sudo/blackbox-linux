@@ -14,3 +14,5 @@ CookieAuthentication 1
 CookieAuthFile /run/blackbox-tord/cookie
 Log notice file /run/blackbox-tord/log
 Log notice stdout
+# Lo crea "blackbox-tor puentes"; sin él, Tor se conecta directamente
+%include /etc/tor/blackbox-puentes*.conf
